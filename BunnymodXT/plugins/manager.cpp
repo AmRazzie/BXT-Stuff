@@ -17,6 +17,7 @@ namespace Plugins
 	namespace
 	{
 		constexpr char SETTINGS_NAME[] = "settings.json";
+		constexpr char ALL[] = "all";
 		constexpr char SCRIPT_NAME[] = "main.lua";
 		#ifdef _WIN32
 		constexpr char LIBRARY_NAME[] = "plugin.dll";
@@ -61,6 +62,11 @@ namespace Plugins
 				return info;
 			}
 		}
+		if (Lower(info.name) == ALL) {
+			info.error = "the commands use this name for all plugins, so rename the folder";
+			return info;
+		}
+
 		const bool script = Exists(folder / SCRIPT_NAME);
 		const bool library = Exists(folder / LIBRARY_NAME);
 		if (script && library) {
@@ -187,6 +193,13 @@ namespace Plugins
 
 	void Manager::Reset(const std::string& name)
 	{
+		if (Lower(name) == ALL) {
+			for (const auto& info : Scan())
+				if (Lower(info.name) != ALL)
+					Reset(info.name);
+			return;
+		}
+
 		if (const auto entry = Find(name)) {
 			for (const auto& variable : entry->variables)
 				engine.CVarSet(variable.second.cvar, variable.second.default_value);
@@ -325,6 +338,10 @@ namespace Plugins
 			Print("Plugins are off. Turn them on with bxt_plugins_enable 1.");
 			return false;
 		}
+		if (Lower(name) == ALL) {
+			LoadEverything();
+			return true;
+		}
 
 		for (const auto& info : Scan())
 			if (Lower(info.name) == Lower(name)) {
@@ -411,8 +428,44 @@ namespace Plugins
 			on_change(loaded, false);
 	}
 
+	void Manager::LoadEverything()
+	{
+		if (depth > 0) {
+			Print("Plugins can't be loaded from inside of another plugin.");
+			return;
+		}
+
+		UnloadAll();
+		conflicts.clear();
+		unloaded.clear();
+		// Like in SetEnabled(), in case a native plugin crashes the game while loading.
+		SaveSettings(false);
+		LoadAll();
+		SaveSettings(true);
+	}
+
+	void Manager::UnloadEverything()
+	{
+		if (depth > 0) {
+			Print("Plugins can't be unloaded from inside of another plugin.");
+			return;
+		}
+
+		UnloadAll();
+		conflicts.clear();
+		for (const auto& info : Scan())
+			unloaded.insert(Lower(info.name));
+		SaveSettings(enabled || (!restored && enable_at_start));
+		Print("Unloaded all plugins.");
+	}
+
 	bool Manager::Unload(const std::string& name)
 	{
+		if (Lower(name) == ALL) {
+			UnloadEverything();
+			return true;
+		}
+
 		const auto found = Scan();
 		const bool exists = std::any_of(found.begin(), found.end(), [&](const Info& info) {
 			return Lower(info.name) == Lower(name);
@@ -426,6 +479,7 @@ namespace Plugins
 		const bool remember = exists && unloaded.insert(Lower(name)).second;
 		if (remember)
 			SaveSettings(enabled || (!restored && enable_at_start));
+		Print(removed || remember ? "Unloaded plugin " + name + "." : "Plugin " + name + " isn't loaded.");
 		ResolveConflicts();
 		return removed || remember;
 	}

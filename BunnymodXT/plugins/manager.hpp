@@ -30,6 +30,7 @@ namespace Plugins
 		void SetEnabled(bool enable);
 		bool IsEnabled() const { return enabled; }
 
+		// In the three functions below the name can also be "all".
 		// Loads a plugin, or reloads it if it's already loaded.
 		bool Load(const std::string& name);
 		// The plugin stays unloaded, also after restarting the game, until it's loaded with Load().
@@ -97,6 +98,8 @@ namespace Plugins
 		Info ReadInfo(const std::filesystem::path& folder) const;
 		bool Load(const Info& info);
 		void LoadAll();
+		void LoadEverything();
+		void UnloadEverything();
 		// Unloads the plugin if it's loaded, without remembering it.
 		bool Remove(const std::string& name);
 		void UnloadEntry(Entry& entry);

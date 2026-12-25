@@ -5773,7 +5773,7 @@ struct HwDLL::Cmd_BXT_Plugins_Enable
 
 struct HwDLL::Cmd_BXT_Plugin_Load
 {
-	USAGE("Usage: bxt_plugin_load <plugin name>\n Loads a plugin from the bxt_plugins folder, or reloads it if it's already loaded.\n It stays loaded, also after restarting the game, until bxt_plugin_unload.\n");
+	USAGE("Usage: bxt_plugin_load <plugin name|all>\n Loads a plugin from the bxt_plugins folder, or reloads it if it's already loaded.\n It stays loaded, also after restarting the game, until bxt_plugin_unload.\n");
 
 	static void handler(const char* name)
 	{
@@ -5783,18 +5783,17 @@ struct HwDLL::Cmd_BXT_Plugin_Load
 
 struct HwDLL::Cmd_BXT_Plugin_Unload
 {
-	USAGE("Usage: bxt_plugin_unload <plugin name>\n Unloads a plugin. It stays unloaded, also after restarting the game, until bxt_plugin_load.\n");
+	USAGE("Usage: bxt_plugin_unload <plugin name|all>\n Unloads a plugin. It stays unloaded, also after restarting the game, until bxt_plugin_load.\n");
 
 	static void handler(const char* name)
 	{
-		HwDLL::GetInstance().ORIG_Con_Printf(
-			Plugins::GetManager().Unload(name) ? "Unloaded plugin %s.\n" : "Plugin %s isn't loaded.\n", name);
+		Plugins::GetManager().Unload(name);
 	}
 };
 
 struct HwDLL::Cmd_BXT_Plugin_Reset
 {
-	USAGE("Usage: bxt_plugin_reset <plugin name>\n Sets all variables of a plugin to their default values.\n");
+	USAGE("Usage: bxt_plugin_reset <plugin name|all>\n Sets all variables of a plugin to their default values.\n");
 
 	static void handler(const char* name)
 	{

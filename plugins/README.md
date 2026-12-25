@@ -13,6 +13,7 @@
 | `bxt_plugin_load <name>` | Loads one plugin, or reloads it after a change to its files. It stays loaded until you unload it. |
 | `bxt_plugin_unload <name>` | Unloads one plugin. It stays unloaded until you load it again. |
 | `bxt_plugin_reset <name>` | Sets all variables of one plugin to their default values. |
+| `bxt_plugin_load all`, `bxt_plugin_unload all`, `bxt_plugin_reset all` | Do the same for all plugins in the folder. Loading also brings back the ones you have unloaded. |
 | `bxt_plugin_list` | Shows the plugins, whether they are loaded, and their errors. |
 
 All of this is remembered after restarting the game, in `bxt_plugins/settings.json`. New plugins in the folder are loaded the next time the game starts. If a plugin crashes the game at startup and you can't turn it off, delete its folder or `settings.json`.

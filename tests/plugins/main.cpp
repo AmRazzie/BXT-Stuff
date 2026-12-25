@@ -544,6 +544,47 @@ static void TestVariables()
 	CHECK(engine.cvars["bxt_x"] == "1");
 }
 
+static void TestAll()
+{
+	Game game;
+	auto& engine = game.engine;
+	const auto loaded = [&] { return game.manager->GetLoaded().size(); };
+	game.Write("a/main.lua", "bxt.cvar('bxt_x', 1)");
+	game.Write("b/main.lua", "bxt.cvar('bxt_y', 1)");
+	game.Write("c/main.lua", "bxt.cvar('bxt_y', 1)");
+	game.Write("All/main.lua", "");
+
+	CHECK(!game.manager->Load("all"));
+	game.manager->SetEnabled(true);
+	CHECK(loaded() == 2);
+	CHECK(engine.Has("All can't be loaded: the commands use this name"));
+
+	engine.cvars["bxt_x"] = "2";
+	engine.cvars["bxt_y"] = "3";
+	engine.console.clear();
+	CHECK(game.manager->Unload("all"));
+	CHECK(loaded() == 0 && engine.Has("Unloaded all plugins.") && !engine.Has("CONFLICT"));
+	CHECK(game.manager->IsEnabled());
+
+	// It's remembered, like for one plugin.
+	game.manager->OnEngineUnload();
+	game.manager->Restore();
+	CHECK(game.manager->IsEnabled() && loaded() == 0);
+
+	engine.console.clear();
+	CHECK(game.manager->Load("ALL"));
+	CHECK(loaded() == 2);
+	CHECK(engine.Has("PLUGIN CONFLICT: b and c both use bxt_y"));
+	CHECK(engine.cvars["bxt_x"] == "2" && engine.cvars["bxt_y"] == "3");
+	CHECK(game.manager->Load("all"));
+	CHECK(loaded() == 2);
+
+	game.manager->Reset("all");
+	CHECK(engine.cvars["bxt_x"] == "1" && engine.cvars["bxt_y"] == "1");
+	CHECK(!fs::exists(game.folder / "a/settings.json") && !fs::exists(game.folder / "b/settings.json"));
+	CHECK(fs::exists(game.folder / "settings.json"));
+}
+
 static void TestConflicts()
 {
 	Game game;
@@ -1740,6 +1781,7 @@ int main()
 	TestManager();
 	TestRemembering();
 	TestVariables();
+	TestAll();
 	TestConflicts();
 	TestSandbox();
 	TestApi();
