@@ -1406,6 +1406,17 @@ static void TestStrafeGuideStats()
 	game.engine.cvars["bxt_strafe_guide_stats_auto"] = "2";
 	game.manager->Dispatch(Event::TIMER, "stop");
 	CHECK(ReadFile(path, file) && file.find("BXT timer 1:01.500") != std::string::npos && file.find("All maps: ") != std::string::npos);
+
+	// The settings and the stats are both in the plugin's folder, and stay there after restarting the game.
+	game.manager->OnEngineUnload();
+	game.engine.cvars.clear();
+	game.engine.commands.clear();
+	game.manager = std::make_unique<Manager>(game.engine, game.folder);
+	game.manager->Restore();
+	CHECK(game.manager->AnyLoaded() && game.engine.cvars["bxt_strafe_guide_stats_auto"] == "2");
+	std::string after;
+	CHECK(ReadFile(path, after) && after == file);
+
 	game.manager->Dispatch(Event::TIMER, "reset");
 	CHECK(bad_fog.Stats().find("There are no jumps") != std::string::npos);
 	CHECK(game.manager->AnyLoaded());
