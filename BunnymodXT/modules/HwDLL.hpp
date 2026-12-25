@@ -561,6 +561,9 @@ public:
 
 	bool ducktap;
 	edict_t **sv_player;
+	// [Plugins] Added start: gives plugins the engine's variables, or nullptr if there's no such variable.
+	void* GetPluginVariable(const std::string& name) const;
+	// [Plugins] Added end.
 protected:
 	void KeyDown(Key& btn);
 	void KeyUp(Key& btn);

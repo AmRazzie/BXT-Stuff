@@ -5,6 +5,7 @@ target_include_directories (plugin-tests-library PRIVATE "${CMAKE_SOURCE_DIR}/Bu
 
 add_executable (plugin-tests EXCLUDE_FROM_ALL
 	main.cpp
+	"${CMAKE_SOURCE_DIR}/BunnymodXT/plugins/hook_points.cpp"
 	"${CMAKE_SOURCE_DIR}/BunnymodXT/plugins/manager.cpp"
 	"${CMAKE_SOURCE_DIR}/BunnymodXT/plugins/native_plugin.cpp"
 	"${CMAKE_SOURCE_DIR}/BunnymodXT/plugins/plugin.cpp"

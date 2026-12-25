@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #endif
 
+#include "hook_points.hpp"
 #include "manager.hpp"
 
 namespace Plugins
@@ -217,6 +218,21 @@ namespace Plugins
 		{
 			return Engine(plugin).BuildNumber();
 		}
+
+		static int BXT_CALL HookBXT(bxt_plugin* plugin, const char* name, void* detour, void** next)
+		{
+			return HookPoints::Add(plugin, name, detour, next);
+		}
+
+		static int BXT_CALL UnhookBXT(bxt_plugin* plugin, const char* name)
+		{
+			return HookPoints::Remove(plugin, name);
+		}
+
+		static void* BXT_CALL GameFunction(bxt_plugin* plugin, const char* name)
+		{
+			return HookPoints::Original(name);
+		}
 	};
 
 	static const bxt_api API = {
@@ -245,6 +261,9 @@ namespace Plugins
 		NativeApi::Hook,
 		NativeApi::Unhook,
 		NativeApi::BuildNumber,
+		NativeApi::HookBXT,
+		NativeApi::UnhookBXT,
+		NativeApi::GameFunction,
 	};
 
 	NativePlugin::NativePlugin(Manager& manager, Info info)
@@ -254,6 +273,8 @@ namespace Plugins
 
 	NativePlugin::~NativePlugin()
 	{
+		HookPoints::RemoveAll(Handle());
+
 		// In the reverse order, for when the same function is hooked by the plugin's own detours.
 		while (!hooks.empty()) {
 			Engine().Unhook(&hooks.back()->original);

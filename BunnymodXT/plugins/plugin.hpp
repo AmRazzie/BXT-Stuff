@@ -14,7 +14,7 @@ namespace Plugins
 	class Manager;
 
 	// For both scripts and native plugins. Increase it when adding something to either.
-	constexpr int API_VERSION = 2;
+	constexpr int API_VERSION = 3;
 
 	enum class Event
 	{

@@ -765,7 +765,7 @@ static void TestApi()
 		assert(not ok and string.find(err, "requires itself"), err)
 
 		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil and tonumber(bxt.getcvar("nope")) == nil)
-		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 2)
+		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 3)
 		local seconds, running = bxt.timer()
 		assert(seconds == 61.5 and running)
 
@@ -1747,6 +1747,80 @@ static void TestHlinspect(uint32_t state, uint8_t active_sound)
 		std::cout << engine.console;
 }
 
+// Hooks made in the same way as in Bunnymod XT.
+class ClientDLL
+{
+	HOOK_DECL(int, __cdecl, Add, int a, int b)
+	HOOK_DECL(void, __cdecl, Count)
+
+public:
+	static ClientDLL& GetInstance()
+	{
+		static ClientDLL instance;
+		return instance;
+	}
+	void Found() { ORIG_Add = [](int a, int b) { return a + b; }; }
+	int count = 0;
+};
+HOOK_DEF_2(ClientDLL, int, __cdecl, Add, int, a, int, b)
+{
+	return ORIG_Add(a, b) * 10;
+}
+HOOK_DEF_0(ClientDLL, void, __cdecl, Count)
+{
+	++count;
+}
+
+static int (*next_a)(int, int);
+static int (*next_b)(int, int);
+
+static void TestHooks()
+{
+	const auto detour_a = [](int a, int b) { return next_a(a, b) + 1; };
+	const auto detour_b = [](int a, int b) { return a < 0 ? -1 : next_b(a, b) + 2; };
+	int (*const a)(int, int) = detour_a;
+	int (*const b)(int, int) = detour_b;
+	const auto add = [](const void* owner, const char* name, int (*detour)(int, int), int (**next)(int, int)) {
+		return HookPoints::Add(owner, name, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(next));
+	};
+	auto& client = ClientDLL::GetInstance();
+	int first, second;
+
+	// Can be hooked before the function is found.
+	CHECK(!HookPoints::Original("client:Add"));
+	CHECK(add(&first, "client:Add", a, &next_a));
+	client.Found();
+	CHECK(reinterpret_cast<int (*)(int, int)>(HookPoints::Original("client:Add"))(2, 3) == 5);
+	CHECK(ClientDLL::HOOKED_Add(2, 3) == 51);
+
+	CHECK(!add(&first, "client:Add", a, &next_a));
+	CHECK(!add(&first, "client:Nope", a, &next_a) && !add(&first, "server:Add", a, &next_a));
+	CHECK(!add(&first, "Add", a, &next_a) && !add(&first, "client:", a, &next_a));
+	CHECK(!HookPoints::Original("client:Nope") && !HookPoints::Remove(&second, "client:Add"));
+
+	// Two plugins, and the first one is unloaded first.
+	CHECK(add(&second, "client:Add", b, &next_b));
+	CHECK(ClientDLL::HOOKED_Add(2, 3) == 53);
+	CHECK(ClientDLL::HOOKED_Add(-2, 3) == -1);
+	CHECK(HookPoints::Remove(&first, "client:Add"));
+	CHECK(ClientDLL::HOOKED_Add(2, 3) == 52);
+	HookPoints::RemoveAll(&second);
+	CHECK(ClientDLL::HOOKED_Add(2, 3) == 50);
+
+	ClientDLL::HOOKED_Count();
+	CHECK(client.count == 1);
+	void (*const nothing)() = [] {};
+	void* next;
+	CHECK(HookPoints::Add(&first, "client:Count", reinterpret_cast<void*>(nothing), &next));
+	ClientDLL::HOOKED_Count();
+	CHECK(client.count == 1);
+	reinterpret_cast<void (*)()>(next)();
+	CHECK(client.count == 2);
+	HookPoints::RemoveAll(&first);
+	ClientDLL::HOOKED_Count();
+	CHECK(client.count == 3);
+}
+
 static void TestNative()
 {
 	Game game;
@@ -1824,6 +1898,7 @@ int main()
 	TestHlinspect(0x138, 0x24); // WON.
 	TestHlinspect(0x16c, 0x58); // Steam.
 	TestHlinspect(0x160, 0x58); // A version with other offsets.
+	TestHooks();
 	TestNative();
 	MeasureTime();
 	std::cout << checks - failures << " of " << checks << " checks passed\n";
