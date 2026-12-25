@@ -1,0 +1,769 @@
+// [Plugins] Added: tests for the plugin system. They run the real plugin code with a fake game.
+
+#include "../../BunnymodXT/stdafx.hpp"
+
+#include <filesystem>
+#include <iostream>
+#include <map>
+#include <set>
+
+#include "../../BunnymodXT/plugins/engine.hpp"
+#include "../../BunnymodXT/plugins/manager.hpp"
+
+using namespace Plugins;
+namespace fs = std::filesystem;
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(condition) \
+	do { \
+		++checks; \
+		if (!(condition)) { \
+			++failures; \
+			std::cout << "FAILED line " << __LINE__ << ": " << #condition << "\n"; \
+		} \
+	} while (0)
+
+struct FakeEntity
+{
+	bool valid = true;
+	int serial = 1;
+	std::map<Field, FieldValue> fields;
+
+	FakeEntity& Set(Field field, const char* value)
+	{
+		fields[field].type = FieldType::STRING;
+		fields[field].string = value;
+		return *this;
+	}
+	FakeEntity& Set(Field field, double value)
+	{
+		fields[field].type = FieldType::NUMBER;
+		fields[field].number = value;
+		return *this;
+	}
+	FakeEntity& Set(Field field, Vec3 value)
+	{
+		fields[field].type = FieldType::VECTOR;
+		fields[field].vector = value;
+		return *this;
+	}
+	FakeEntity& SetEntity(Field field, int value)
+	{
+		fields[field].type = FieldType::ENTITY;
+		fields[field].entity = value;
+		return *this;
+	}
+};
+
+struct FakeEngine : IEngine
+{
+	struct Text
+	{
+		int x, y;
+		std::string text;
+	};
+	struct Drawn
+	{
+		Primitive primitive;
+		RenderMode mode;
+		Color color;
+		std::vector<Vec3> vertices;
+	};
+
+	std::string console;
+	std::vector<std::string> commands_run;
+	std::map<std::string, std::string> cvars; // With the values.
+	std::map<std::string, std::string> game_cvars = { { "sv_cheats", "0" }, { "bxt_game_taken", "1" } };
+	std::set<std::string> commands;
+	std::vector<FakeEntity> entities;
+	bool active = true;
+	PlayerInfo player{};
+	Vec3 view_angles{};
+	TraceInfo trace{};
+	Vec3 trace_start{}, trace_end{};
+	TraceOptions trace_options;
+	MoveInfo move{};
+	int ground_entity = -1;
+	std::vector<Text> texts;
+	std::vector<Drawn> drawn;
+	RenderMode mode = RenderMode::NORMAL;
+	Color color{};
+
+	void Print(const std::string& text) override { console += text; }
+	void RunCommand(const std::string& text) override { commands_run.push_back(text); }
+
+	CVar* RegisterCVar(const std::string& name, const std::string& value) override
+	{
+		if (game_cvars.count(name))
+			return nullptr;
+		return reinterpret_cast<CVar*>(&*cvars.emplace(name, value).first);
+	}
+	static std::string& Value(CVar* cvar)
+	{
+		return reinterpret_cast<std::pair<const std::string, std::string>*>(cvar)->second;
+	}
+	std::string CVarString(CVar* cvar) override { return Value(cvar); }
+	float CVarFloat(CVar* cvar) override { return static_cast<float>(std::atof(Value(cvar).c_str())); }
+	void CVarSet(CVar* cvar, const std::string& value) override { Value(cvar) = value; }
+	bool FindCVar(const std::string& name, std::string& value) override
+	{
+		if (!game_cvars.count(name))
+			return false;
+		value = game_cvars[name];
+		return true;
+	}
+	bool RegisterCommand(const std::string& name) override { return commands.insert(name).second; }
+
+	int BuildNumber() override { return 6153; }
+	float Time() override { return 12.5f; }
+	std::string MapName() override { return "c1a0"; }
+	double TimerSeconds(bool& running) override { running = true; return 61.5; }
+	PlayerInfo Player() override { return player; }
+	void View(Vec3& origin, Vec3& angles) override { origin = { 1, 2, 3 }; angles = view_angles; }
+
+	bool ServerActive() override { return active; }
+	int PlayerEntity() override { return 1; }
+	bool EntityValid(int i) override { return i >= 0 && i < static_cast<int>(entities.size()) && entities[i].valid; }
+	int EntitySerial(int i) override { return entities[i].serial; }
+	FieldValue EntityField(int i, Field field) override { return entities[i].fields[field]; }
+	void FindEntities(const EntityFilter& filter, std::vector<int>& out) override
+	{
+		for (int i = filter.min; i < static_cast<int>(entities.size()) && i <= filter.max; ++i) {
+			if (!entities[i].valid)
+				continue;
+			auto& fields = entities[i].fields;
+			const auto& avel = fields[Field::avelocity].vector;
+			if (filter.rotating && avel.x == 0 && avel.y == 0 && avel.z == 0)
+				continue;
+			if (filter.movetype != -1 && fields[Field::movetype].number != filter.movetype)
+				continue;
+			if (filter.not_solid != -1 && fields[Field::solid].number == filter.not_solid)
+				continue;
+			if (!filter.classname.empty() && filter.classname != fields[Field::classname].string)
+				continue;
+			out.push_back(i);
+		}
+	}
+	bool PlayerInPVS(int) override { return true; }
+	int EntityFromAddress(uintptr_t) override { return -1; }
+	TraceInfo Trace(const Vec3& start, const Vec3& end, const TraceOptions& options) override
+	{
+		trace_start = start;
+		trace_end = end;
+		trace_options = options;
+		return trace;
+	}
+	bool Move(MoveInfo& out) override { out = move; return true; }
+	bool SetGroundEntity(int index) override { ground_entity = index; return true; }
+
+	ScreenInfo Screen() override { return { 640, 480, 10 }; }
+	int DrawString(int x, int y, const char* text, const Color*) override
+	{
+		texts.push_back({ x, y, text });
+		return x + StringWidth(text);
+	}
+	int StringWidth(const char* text) override { return static_cast<int>(std::strlen(text)) * 5; }
+	bool WorldToScreen(const Vec3& point, int& x, int& y) override
+	{
+		x = static_cast<int>(point.x);
+		y = static_cast<int>(point.y);
+		return point.z >= 0;
+	}
+	void SetRenderMode(RenderMode value) override { mode = value; }
+	void SetColor(const Color& value) override { color = value; }
+	void SetLineWidth(float) override {}
+	void DrawVertices(Primitive primitive, const Vec3* vertices, size_t count) override
+	{
+		drawn.push_back({ primitive, mode, color, { vertices, vertices + count } });
+	}
+
+	bool ReadMemory(uintptr_t address, void* out, size_t size) override
+	{
+		if (address < memory || address + size > memory + memory_size)
+			return false;
+		std::memcpy(out, reinterpret_cast<const void*>(address), size);
+		return true;
+	}
+	bool Module(const std::string& name, uintptr_t& base, size_t& size) override
+	{
+		base = memory;
+		size = memory_size;
+		return name == "server";
+	}
+	uintptr_t Symbol(const std::string&, const std::string&) override { return 0; }
+	uintptr_t WorldGraph() override { return 0; }
+	void* Interface(const char*) override { return nullptr; }
+	bool Hook(void**, void*) override { return false; }
+	void Unhook(void**) override {}
+
+	uintptr_t memory = 0;
+	size_t memory_size = 0;
+
+	bool Has(const std::string& text) const { return console.find(text) != std::string::npos; }
+	bool Drew(const std::string& text) const
+	{
+		return std::any_of(texts.begin(), texts.end(), [&](const Text& t) { return t.text == text; });
+	}
+};
+
+// A plugin folder which is removed after the test.
+struct Game
+{
+	FakeEngine engine;
+	fs::path folder;
+	std::unique_ptr<Manager> manager;
+
+	Game()
+	{
+		static int number = 0;
+		folder = fs::temp_directory_path()
+			/ ("bxt-plugin-tests-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(number++));
+		fs::create_directories(folder);
+		manager = std::make_unique<Manager>(engine, folder);
+	}
+	~Game()
+	{
+		manager.reset();
+		std::error_code ec;
+		fs::remove_all(folder, ec);
+	}
+
+	void Write(const std::string& path, const std::string& contents)
+	{
+		fs::create_directories((folder / path).parent_path());
+		std::ofstream(folder / path, std::ios::binary) << contents;
+	}
+	void Copy(const std::string& plugin)
+	{
+		fs::copy(fs::path(PLUGINS_FOLDER) / plugin, folder / plugin, fs::copy_options::recursive);
+	}
+	// Loads a script and returns what it printed.
+	std::string Run(const std::string& source)
+	{
+		Write("test/main.lua", source);
+		if (!manager->IsEnabled())
+			manager->SetEnabled(true);
+		else
+			manager->Load("test");
+		return engine.console;
+	}
+	void Hud()
+	{
+		engine.texts.clear();
+		manager->Dispatch(Event::HUD);
+	}
+	void World()
+	{
+		engine.drawn.clear();
+		manager->Dispatch(Event::WORLD);
+	}
+};
+
+static bool Near(double a, double b, double tolerance = 1e-3)
+{
+	return std::fabs(a - b) <= tolerance;
+}
+
+static void TestManager()
+{
+	Game game;
+	auto& engine = game.engine;
+	auto& manager = *game.manager;
+	std::vector<std::string> changes;
+	manager.on_change = [&](const Manager::Loaded& plugin, bool loaded) {
+		changes.push_back((loaded ? "+" : "-") + plugin.name);
+	};
+
+	game.Write("a/main.lua", "bxt.command('hi', function(...) print('hi', ...) end) bxt.on('unload', function() print('bye a') end)");
+	game.Write("a/plugin.json", "{ \"version\": \"1.2\", \"author\": \"Someone\", \"description\": \"Says hi.\", }");
+	game.Write("b-c/main.lua", "bxt.cvar('x', 5)");
+	game.Write("b_c/main.lua", "");
+	game.Write("bad name/main.lua", "");
+	game.Write("empty/readme.txt", "");
+	game.Write("nested/nested/main.lua", "");
+	game.Write("new/main.lua", "");
+	game.Write("new/plugin.json", "{ \"api\": 999 }");
+	game.Write("json/main.lua", "");
+	game.Write("json/plugin.json", "{ nope");
+	game.Write("syntax/main.lua", "\n\nlocal = 5");
+	game.Write("crash/main.lua", "\nerror('oops')");
+	game.Write("both/main.lua", "");
+	game.Write("both/plugin.dll", "");
+	game.Write("both/plugin.so", "");
+
+	CHECK(!manager.Load("a"));
+	CHECK(engine.Has("bxt_plugins_enable 1"));
+	CHECK(!manager.AnyLoaded());
+
+	manager.SetEnabled(true);
+	CHECK(engine.Has("Loaded plugin a 1.2."));
+	CHECK(engine.Has("Loaded plugin b-c."));
+	CHECK(engine.Has("b_c can't be loaded: its name is too similar to b-c"));
+	CHECK(engine.Has("bad name can't be loaded: the folder name can only have"));
+	CHECK(engine.Has("empty can't be loaded: there's no main.lua"));
+	CHECK(engine.Has("Move nested from it to bxt_plugins"));
+	CHECK(engine.Has("new can't be loaded: it needs a newer version"));
+	CHECK(engine.Has("json can't be loaded: plugin.json isn't valid"));
+	CHECK(engine.Has("syntax was turned off because of an error: main.lua:3:"));
+	CHECK(engine.Has("crash was turned off because of an error: main.lua:2: oops"));
+	CHECK(engine.Has("both can't be loaded: it has both"));
+	CHECK(manager.GetLoaded().size() == 2);
+	CHECK((changes == std::vector<std::string>{ "+a", "+b-c" }));
+	CHECK(engine.cvars["bxt_b_c_x"] == "5");
+
+	engine.console.clear();
+	manager.OnCommand({ "BXT_A_HI", "there", "you" });
+	CHECK(engine.console == "hi there you\n");
+
+	engine.console.clear();
+	manager.PrintList();
+	CHECK(engine.Has("- a 1.2 by Someone (script): loaded\n    Says hi."));
+	CHECK(engine.Has("- crash (script): error, main.lua:2: oops"));
+
+	// Unloaded commands stay in the engine but do nothing, and work again after loading.
+	engine.console.clear();
+	CHECK(manager.Unload("A"));
+	CHECK(engine.Has("bye a"));
+	CHECK(!manager.Unload("a"));
+	manager.OnCommand({ "bxt_a_hi" });
+	CHECK(engine.Has("isn't loaded"));
+	CHECK(manager.Load("a"));
+	engine.console.clear();
+	manager.OnCommand({ "bxt_a_hi" });
+	CHECK(engine.console == "hi\n");
+
+	// Reloading picks up the changes to the file, and keeps the values of variables.
+	const auto hash = manager.GetLoaded()[0].hash;
+	engine.cvars["bxt_b_c_x"] = "7";
+	game.Write("b-c/main.lua", "print('x is', bxt.cvar('x', 5):int())");
+	engine.console.clear();
+	CHECK(manager.Load("b-c"));
+	CHECK(engine.Has("x is 7"));
+	CHECK(manager.GetLoaded().back().name == "b-c" && manager.GetLoaded().back().hash != hash);
+
+	CHECK(!manager.Load("missing"));
+	CHECK(engine.Has("There's no plugin missing"));
+
+	manager.SetEnabled(false);
+	CHECK(!manager.AnyLoaded());
+	manager.Dispatch(Event::HUD);
+}
+
+static void TestSandbox()
+{
+	Game game;
+	const auto& console = game.engine.console;
+
+	game.Run("for _, name in { 'os', 'io', 'package', 'loadstring', 'load', 'dofile' } do print(name, getfenv()[name]) end");
+	CHECK(game.engine.Has("os nil\nio nil\npackage nil\nloadstring nil\nload nil\ndofile nil"));
+
+	const std::pair<const char*, const char*> bad[] = {
+		{ "bxt.on('frame', function() while true do end end)", "it ran for longer than 250 ms" },
+		{ "bxt.on('frame', function() while true do pcall(function() while true do end end) end end)", "it ran for longer than 250 ms" },
+		{ "bxt.on('frame', function() local t = {} while true do table.insert(t, string.rep('x', 1e6) .. #t) end end)", "not enough memory" },
+		{ "bxt.on('frame', function() local function f() return f() + 1 end f() end)", "stack overflow" },
+		{ "bxt.on('frame', function() string.format = nil end)", "readonly" },
+		{ "bxt.on('frame', function() local x = nil; x.y = 1 end)", "main.lua:1: attempt to index nil with 'y'" },
+	};
+	for (const auto& test : bad) {
+		game.engine.console.clear();
+		game.Run(test.first);
+		CHECK(game.manager->AnyLoaded());
+		game.manager->Dispatch(Event::FRAME);
+		CHECK(game.engine.Has(test.second));
+		CHECK(!game.manager->AnyLoaded());
+		if (!game.engine.Has(test.second))
+			std::cout << console;
+	}
+
+	// A script that uses up its memory and catches the errors can't take the game down with it.
+	game.engine.console.clear();
+	game.Run(
+		"local t = {}\n"
+		"pcall(function() while true do table.insert(t, string.rep('x', 1e5) .. #t) end end)\n"
+		"pcall(function() while true do table.insert(t, tostring(#t)) end end)\n"
+		"bxt.on('hud', function(hud) table.insert(t, {}) end)\n"
+		"bxt.command('c', function() end)\n");
+	for (int i = 0; i < 1000 && game.manager->AnyLoaded(); ++i) {
+		game.Hud();
+		game.manager->OnCommand({ "bxt_test_c", std::string(100000, 'y') + std::to_string(i) });
+	}
+	CHECK(game.engine.Has("not enough memory"));
+}
+
+static void TestApi()
+{
+	Game game;
+	auto& engine = game.engine;
+	engine.entities.resize(5);
+	engine.entities[0].Set(Field::classname, "worldspawn");
+	engine.entities[1].Set(Field::classname, "player").SetEntity(Field::groundentity, 3);
+	engine.entities[2].valid = false;
+	engine.entities[3].Set(Field::classname, "func_door").Set(Field::origin, Vec3{ 1, 2, 3 }).Set(Field::health, 50);
+	engine.entities[4].Set(Field::classname, "func_door");
+
+	game.Write("test/sub/util.lua", "print('util loaded') return { answer = 42 }");
+	game.Write("test/loop.lua", "require('loop')");
+	game.Run(R"(
+		assert(require("sub/util").answer == 42 and require("sub/util") == require("sub/util"))
+		local ok, err = pcall(require, "../other")
+		assert(not ok and string.find(err, "names can only"))
+		ok, err = pcall(require, "loop")
+		assert(not ok and string.find(err, "requires itself"), err)
+
+		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil)
+		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 1)
+		local seconds, running = bxt.timer()
+		assert(seconds == 61.5 and running)
+
+		local c = bxt.cvar("flag", true)
+		assert(c:bool() and c:string() == "1" and typeof(c) == "cvar")
+		c:set(false) assert(not c:bool())
+		c:set(3.7) assert(c:int() == 3 and math.abs(c:number() - 3.7) < 1e-5)
+		assert(not pcall(bxt.cvar, "bad name") and not pcall(bxt.command, "", print))
+		bxt.command("+hold", function() print("held") end)
+
+		local doors = bxt.entities("func_door")
+		assert(#doors == 2 and doors[1].index == 3 and doors[1].origin == vector.create(1, 2, 3))
+		assert(doors[1].health == 50 and doors[1].targetname == nil and doors[1].valid)
+		assert(bxt.player_entity().groundentity == doors[1] and doors[1] ~= doors[2])
+		assert(bxt.entity(2) == nil and bxt.entity(99) == nil and tostring(doors[1]) == "entity 3")
+		ok, err = pcall(function() return doors[1].nope end)
+		assert(not ok and string.find(err, "don't have a field called nope"))
+		assert(not pcall(bxt.set_ground_entity, 1))
+		assert(not pcall(bxt.on, "nope", print))
+
+		local f, r, u = bxt.angle_vectors(vector.create(0, 90, 0))
+		assert(vector.magnitude(f - vector.create(0, 1, 0)) < 1e-5)
+		assert(vector.magnitude(r - vector.create(1, 0, 0)) < 1e-5)
+		assert(vector.magnitude(u - vector.create(0, 0, 1)) < 1e-5)
+
+		bxt.run("echo hello")
+		bxt.on("map", function(name) print("map", name) end)
+		bxt.on("timer", function(state) print("timer", state) end)
+		bxt.command("door", function() print("door", doors[1].valid, doors[1].health) end)
+		local kept
+		bxt.on("hud", function(hud)
+			kept = hud
+			local x = hud:text(5, 6, "one\ntwo!")
+			assert(x == 25 and hud:text_width("abc") == 15)
+			assert(hud.width == 640 and hud.height == 480 and hud.line_height == 10)
+			local px, py = hud:place(1, 2, "", "0.5 1") assert(px == 321 and py == 482)
+			px, py = hud:place(1, 2, "7 8", "0 0") assert(px == 7 and py == 8)
+			assert(bxt.to_screen(vector.create(3, 4, 5)) == 3 and bxt.to_screen(vector.create(0, 0, -1)) == nil)
+			local lines = {}
+			for i = 1, 60 do lines[i] = "line " .. i end
+			hud:list(100, 0, lines)
+		end)
+		bxt.on("frame", function() if kept then print(pcall(kept.text, kept, 1, 1, "x")) end end)
+		bxt.on("world", function(world)
+			world:mode("add") world:color(255, 0, 0, 51)
+			world:lines({ vector.create(1, 1, 1), vector.create(2, 2, 2), vector.create(3, 3, 3) })
+			local b = buffer.create(24) buffer.writef32(b, 0, 9) buffer.writef32(b, 20, 8)
+			world:lines(b)
+			world:wirebox(vector.create(0, 0, 0), vector.create(1, 1, 1))
+			world:box(vector.create(0, 0, 0), vector.create(1, 1, 1))
+			world:pyramid(vector.create(0, 0, 0), 10, 20)
+			world:sphere(vector.create(0, 0, 0), 5)
+		end)
+	)");
+	CHECK(engine.Has("Loaded plugin test."));
+	if (!engine.Has("Loaded plugin test."))
+		std::cout << engine.console;
+	CHECK(engine.console.find("util loaded") == engine.console.rfind("util loaded"));
+	CHECK(engine.commands.count("+bxt_test_hold") == 1);
+	CHECK(engine.commands_run == std::vector<std::string>{ "echo hello" });
+	game.manager->OnCommand({ "+bxt_test_hold", "32" });
+	CHECK(engine.Has("held"));
+	game.manager->Dispatch(Event::MAP, "c2a1");
+	game.manager->Dispatch(Event::TIMER, "stop");
+	CHECK(engine.Has("map c2a1\ntimer stop"));
+
+	// An entity that was removed, or replaced by another one.
+	game.manager->OnCommand({ "bxt_test_door" });
+	CHECK(engine.Has("door true 50"));
+	engine.entities[3].serial = 2;
+	game.manager->OnCommand({ "bxt_test_door" });
+	CHECK(engine.Has("door false nil"));
+	engine.entities.clear();
+	engine.active = false;
+	game.manager->OnCommand({ "bxt_test_door" });
+
+	game.Hud();
+	CHECK(game.manager->AnyLoaded());
+	CHECK(engine.texts.size() == 62);
+	CHECK(engine.texts[1].text == "two!" && engine.texts[1].x == 5 && engine.texts[1].y == 16);
+	// 47 lines fit on the screen, the rest goes to the next column.
+	CHECK(engine.texts[2 + 46].y == 460 && engine.texts[2 + 46].x == 100);
+	CHECK(engine.texts[2 + 47].y == 0 && engine.texts[2 + 47].x == 100 + 7 * 5 + 10);
+	game.manager->Dispatch(Event::FRAME);
+	CHECK(engine.Has("can only be used in the \"hud\" event"));
+
+	game.World();
+	CHECK(engine.drawn.size() == 7);
+	CHECK(engine.drawn[0].vertices.size() == 2 && engine.drawn[0].mode == RenderMode::ADD);
+	CHECK(Near(engine.drawn[0].color.r, 1) && Near(engine.drawn[0].color.a, 0.2));
+	CHECK(engine.drawn[1].vertices.size() == 2 && engine.drawn[1].vertices[0].x == 9 && engine.drawn[1].vertices[1].z == 8);
+	for (size_t i = 0; i < engine.drawn[2].vertices.size(); i += 2) {
+		const auto a = engine.drawn[2].vertices[i], b = engine.drawn[2].vertices[i + 1];
+		CHECK(std::fabs(a.x - b.x) + std::fabs(a.y - b.y) + std::fabs(a.z - b.z) == 1); // An edge.
+	}
+	CHECK(engine.drawn[3].vertices.size() == 24);
+	for (size_t i = 0; i < 24; i += 4) {
+		const auto v = &engine.drawn[3].vertices[i];
+		CHECK((v[0].x == v[2].x) + (v[0].y == v[2].y) + (v[0].z == v[2].z) == 1); // Opposite corners of a face.
+		CHECK(v[0].x + v[2].x == v[1].x + v[3].x && v[0].y + v[2].y == v[1].y + v[3].y && v[0].z + v[2].z == v[1].z + v[3].z);
+	}
+
+	// Without a server.
+	engine.console.clear();
+	game.Run("print(#bxt.entities(), bxt.player_entity(), bxt.trace(vector.zero, vector.one), bxt.move())");
+	CHECK(engine.Has("0"));
+	CHECK(engine.Has("Loaded plugin test."));
+
+	// Taken names.
+	engine.game_cvars["bxt_test_taken"] = "1";
+	engine.commands.insert("bxt_test_busy");
+	engine.console.clear();
+	game.Run("print(pcall(bxt.cvar, 'taken')) print(pcall(bxt.command, 'busy', print))");
+	CHECK(engine.Has("couldn't add the variable bxt_test_taken"));
+	CHECK(engine.Has("couldn't add the command bxt_test_busy"));
+}
+
+static void TestMemory()
+{
+	Game game;
+	std::vector<uint8_t> memory(3 * 0x1000);
+	memory[0x0FFE] = 0xDE;
+	memory[0x0FFF] = 0xAD;
+	memory[0x1000] = 0x12;
+	memory[0x1001] = 0xBE;
+	std::memcpy(&memory[0x1800], "scientist", 10);
+	game.engine.memory = reinterpret_cast<uintptr_t>(memory.data());
+	game.engine.memory_size = memory.size();
+
+	game.Run(R"(
+		local m = bxt.memory
+		local base, size = m.module("server")
+		assert(size == 3 * 0x1000 and m.module("nope") == nil)
+		local found = m.find("server", "DE AD ?? BE")
+		assert(found == base + 0xFFE)
+		assert(m.find("server", "DE AD ?? BF") == nil and m.find("nope", "DE") == nil)
+		assert(not pcall(m.find, "server", "?? AD") and not pcall(m.find, "server", "XY"))
+		assert(buffer.readu8(m.read(found, 4), 2) == 0x12)
+		assert(m.read(0, 4) == nil and m.read(base + size - 2, 4) == nil and m.string(16) == nil)
+		assert(m.string(base + 0x1800) == "scientist" and m.string(base + 0x1800, 3) == "sci")
+		assert(not pcall(m.read, -1, 4) and not pcall(m.read, base, 1e12) and not pcall(m.read, 0/0, 4))
+	)");
+	CHECK(game.engine.Has("Loaded plugin test."));
+	if (!game.engine.Has("Loaded plugin test."))
+		std::cout << game.engine.console;
+}
+
+static void TestSpeedMeter()
+{
+	Game game;
+	game.Copy("speed-meter");
+	game.manager->SetEnabled(true);
+	game.engine.player.velocity = { 300, 400, 1000 };
+	game.Hud();
+	game.engine.player.velocity = { 3, 4, 0 };
+	game.Hud();
+	CHECK(game.engine.Drew("Speed: 5.0"));
+	CHECK(game.engine.Drew("Best: 500.0"));
+	CHECK(game.engine.texts.size() == 2 && game.engine.texts[0].x == 10 && game.engine.texts[0].y == 240);
+	game.manager->OnCommand({ "bxt_speed_meter_reset" });
+	game.Hud();
+	CHECK(game.engine.Drew("Best: 5.0"));
+	game.engine.cvars["bxt_speed_meter_enabled"] = "0";
+	game.Hud();
+	CHECK(game.engine.texts.empty());
+}
+
+static void TestTankfird()
+{
+	Game game;
+	auto& engine = game.engine;
+	auto& cvars = engine.cvars;
+	game.Copy("tankfird");
+	engine.entities.resize(5);
+	engine.entities[0].Set(Field::classname, "worldspawn");
+	engine.entities[1].Set(Field::classname, "player")
+		.Set(Field::origin, Vec3{ 100, 20, 30 })
+		.Set(Field::mins, Vec3{ -16, -16, -36 }).Set(Field::maxs, Vec3{ 16, 16, 36 })
+		.SetEntity(Field::groundentity, 0);
+	engine.entities[2].Set(Field::classname, "func_rotating").Set(Field::targetname, "fan")
+		.Set(Field::origin, Vec3{ 10, 20, 30 }).Set(Field::angles, Vec3{ 0, 45, 0 })
+		.Set(Field::avelocity, Vec3{ 0, 100, 0 }).Set(Field::movetype, 7).Set(Field::solid, 4)
+		.Set(Field::nextthink, 12).Set(Field::ltime, 2)
+		.Set(Field::absmin, Vec3{ 0, 0, 0 }).Set(Field::absmax, Vec3{ 5, 6, 7 });
+	engine.entities[3].Set(Field::classname, "func_rotating")
+		.Set(Field::avelocity, Vec3{ 0, 100, 0 }).Set(Field::movetype, 7).Set(Field::solid, 0.0);
+	engine.entities[4].Set(Field::classname, "func_door").Set(Field::avelocity, Vec3{ 0, 0, 0 }).Set(Field::movetype, 7).Set(Field::solid, 4);
+	engine.move = { 1, 2, { { "world", 0, true }, { "*5", 2, true }, { "*9", 4, false } } };
+
+	game.manager->SetEnabled(true);
+	CHECK(engine.Has("Loaded plugin tankfird 1.0."));
+
+	// Everything is off at first.
+	game.Hud();
+	game.World();
+	CHECK(engine.texts.empty() && engine.drawn.empty());
+
+	cvars["bxt_tankfird_hud_entities"] = "1";
+	cvars["bxt_tankfird_hud_entities_min"] = "1";
+	cvars["bxt_tankfird_hud_entities_max"] = "2";
+	game.Hud();
+	CHECK(engine.texts.size() == 2);
+	CHECK(engine.Drew("1: player") && engine.Drew("2: func_rotating - fan"));
+	CHECK(engine.texts[0].x == 2 && engine.texts[0].y == 32);
+	cvars["bxt_tankfird_hud_entities"] = "0";
+
+	cvars["bxt_tankfird_hud_entities_avel"] = "1";
+	game.Hud();
+	CHECK(engine.texts.size() == 1 && engine.Drew("2: func_rotating - fan 0 100 0"));
+	cvars["bxt_tankfird_hud_entities_avel"] = "2";
+	game.Hud();
+	CHECK(engine.Drew("2: func_rotating - fan 0 100 0 | 12 2 | 10"));
+	cvars["bxt_tankfird_hud_entities_avel"] = "0";
+
+	const auto physents = [&](const char* value, size_t texts, size_t drawn) {
+		cvars["bxt_tankfird_hud_physents"] = value;
+		game.Hud();
+		game.World();
+		CHECK(engine.texts.size() == texts);
+		CHECK(engine.drawn.size() == drawn);
+	};
+	physents("1", 6, 0);
+	CHECK(engine.Drew("worldspawn") && engine.Drew("gEnt#: 0") && engine.Drew("onground: 1"));
+	CHECK(engine.Drew("+|0: world | 0: worldspawn"));
+	CHECK(engine.Drew("=|1: *5 | 2: func_rotating"));
+	CHECK(engine.Drew("-|2: *9 | 4: func_door"));
+	physents("2", 6, 1);
+	physents("3", 6, 2);
+	physents("4", 0, 2);
+	physents("0", 0, 0);
+
+	game.manager->Dispatch(Event::STUCK);
+	CHECK(engine.ground_entity == -1);
+	cvars["bxt_tankfird_set_groundentity"] = "19";
+	game.manager->Dispatch(Event::STUCK);
+	CHECK(engine.ground_entity == 19);
+
+	// Copy the entity in front of the camera.
+	engine.trace.entity = 2;
+	game.manager->OnCommand({ "bxt_tankfird_rot_ent" });
+	CHECK(engine.Has("Origin: 10 20 30") && engine.Has("AVelocity: 0 100 0"));
+	CHECK(Near(engine.trace_end.x, 8193) && Near(engine.trace_end.y, 2));
+
+	// The player is 90 units from the center, and it turns by 100 * 0.1 = 10 degrees.
+	game.manager->OnCommand({ "bxt_tankfird_rot_ft", "0.1" });
+	engine.trace = { false, false, true, false, 0.5f, { 101, 21, 30 }, 4, { 1, 0, 0 }, 2, 0 };
+	cvars["bxt_tankfird_hud_rotate_trace"] = "1";
+	cvars["bxt_tankfird_show_rotate_trace"] = "1";
+	game.Hud();
+	const double angle = 10 * M_PI / 180;
+	CHECK(engine.trace_options.entity == 1);
+	CHECK(Near(engine.trace_start.x, 100));
+	CHECK(Near(engine.trace_end.x, 10 + 90 * std::cos(angle)));
+	CHECK(Near(engine.trace_end.y, 20 + 90 * std::sin(angle)));
+	CHECK(Near(engine.trace_end.z, 30));
+	CHECK(engine.Drew("flFraction: 0.5") && engine.Drew("fInOpen: 1") && engine.Drew("pHit: func_rotating 2"));
+	CHECK(engine.Drew("Frametime: 0.1"));
+	game.World();
+	CHECK(engine.drawn.size() == 4);
+
+	game.manager->OnCommand({ "bxt_tankfird_rot_trace" });
+	cvars["bxt_tankfird_show_rotate_trace"] = "2";
+	game.World();
+	CHECK(engine.drawn.size() == 8);
+
+	game.manager->OnCommand({ "bxt_tankfird_rot_pos", "1", "2" });
+	CHECK(engine.Has("Usage: bxt_tankfird_rot_pos <x> <y> <z>"));
+	game.manager->OnCommand({ "bxt_tankfird_rot_pos", "1", "2", "3" });
+	game.manager->OnCommand({ "bxt_tankfird_rot_ft", "x" });
+
+	// All displays on without a server, like in the main menu or in a demo.
+	engine.active = false;
+	cvars["bxt_tankfird_hud_entities"] = "1";
+	cvars["bxt_tankfird_hud_entities_avel"] = "2";
+	cvars["bxt_tankfird_hud_physents"] = "3";
+	game.Hud();
+	game.World();
+	game.manager->OnCommand({ "bxt_tankfird_rot_ent" });
+	CHECK(game.manager->AnyLoaded());
+}
+
+static void TestNative()
+{
+	Game game;
+	auto& engine = game.engine;
+	#ifdef _WIN32
+	const std::string name = "native-example/plugin.dll";
+	#else
+	const std::string name = "native-example/plugin.so";
+	#endif
+	fs::create_directories(game.folder / "native-example");
+	fs::copy_file(NATIVE_LIBRARY, game.folder / name);
+	game.Write("broken/" + name.substr(name.find('/') + 1), "not a library");
+
+	game.manager->SetEnabled(true);
+	CHECK(engine.Has("Loaded plugin native-example."));
+	CHECK(engine.Has("Plugin broken was turned off because of an error"));
+
+	engine.player.velocity = { 3, 4, 0 };
+	game.Hud();
+	CHECK(engine.Drew("Speed: 5.0") && engine.Drew("Best: 5.0"));
+	engine.player.velocity = {};
+	game.Hud();
+	CHECK(engine.Drew("Speed: 0.0") && engine.Drew("Best: 5.0"));
+	game.manager->OnCommand({ "bxt_native_example_reset" });
+	CHECK(engine.Has("The best speed was reset."));
+	game.Hud();
+	CHECK(engine.Drew("Best: 0.0"));
+	engine.cvars["bxt_native_example_enabled"] = "0";
+	game.Hud();
+	CHECK(engine.texts.empty());
+
+	CHECK(game.manager->Unload("native-example"));
+	CHECK(game.manager->Load("native-example"));
+	game.manager->OnEngineUnload();
+	CHECK(!game.manager->AnyLoaded());
+}
+
+// How long the plugins take in a frame of a big map.
+static void MeasureTime()
+{
+	Game game;
+	auto& engine = game.engine;
+	game.Copy("tankfird");
+	engine.entities.resize(900);
+	for (auto& entity : engine.entities)
+		entity.Set(Field::classname, "func_wall").Set(Field::targetname, "name");
+	game.manager->SetEnabled(true);
+	engine.cvars["bxt_tankfird_hud_entities"] = "1";
+
+	constexpr int FRAMES = 300;
+	const auto start = std::chrono::steady_clock::now();
+	for (int i = 0; i < FRAMES; ++i)
+		game.Hud();
+	const std::chrono::duration<double, std::micro> time = std::chrono::steady_clock::now() - start;
+	CHECK(!engine.texts.empty());
+	std::cout << "Listing 900 entities: " << time.count() / FRAMES << " microseconds per frame\n";
+}
+
+int main()
+{
+	TestManager();
+	TestSandbox();
+	TestApi();
+	TestMemory();
+	TestSpeedMeter();
+	TestTankfird();
+	TestNative();
+	MeasureTime();
+	std::cout << checks - failures << " of " << checks << " checks passed\n";
+	return failures != 0;
+}

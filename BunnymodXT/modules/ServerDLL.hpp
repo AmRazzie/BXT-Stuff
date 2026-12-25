@@ -5,8 +5,17 @@
 #include <SPTLib/IHookableDirFilter.hpp>
 #include "taslogger/writer.hpp"
 
+// [Plugins] Added.
+namespace Plugins
+{
+	class GameEngine;
+}
+
 class ServerDLL : public IHookableDirFilter
 {
+	// [Plugins] Added: gives the plugins access to the game.
+	friend class Plugins::GameEngine;
+
 	HOOK_DECL(void, __cdecl, PM_Jump)
 	HOOK_DECL(void, __cdecl, PM_PreventMegaBunnyJumping)
 	HOOK_DECL(void, __cdecl, PM_PlayerMove, qboolean server)

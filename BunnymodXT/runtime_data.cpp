@@ -46,6 +46,7 @@ namespace RuntimeData
 			PLAYERHEALTH,
 			SPLIT_MARKER,
 			FLAGS,
+			PLUGIN_STATUS, // [Plugins] Added.
 		};
 
 		// Encrypting filter.
@@ -367,6 +368,16 @@ namespace RuntimeData
 				archive(f.flags);
 			}
 
+			// [Plugins] Added.
+			void operator()(const PluginStatus& p) const {
+				archive(RuntimeDataType::PLUGIN_STATUS);
+
+				archive(p.name);
+				archive(p.version);
+				archive(p.hash);
+				archive(p.loaded);
+			}
+
 		private:
 			Archive& archive;
 		};
@@ -489,6 +500,16 @@ namespace RuntimeData
 				data = f;
 				break;
 			}
+			// [Plugins] Added.
+			case RuntimeDataType::PLUGIN_STATUS: {
+				PluginStatus p;
+				archive(p.name);
+				archive(p.version);
+				archive(p.hash);
+				archive(p.loaded);
+				data = p;
+				break;
+			}
 			default: {
 				EngineDevWarning("Read unknown RuntimeDataType %d\n", data_type);
 				break;
@@ -554,6 +575,7 @@ namespace RuntimeData
 		void operator()(const RuntimeData::Edicts& e) const {}
 		void operator()(const RuntimeData::SplitMarker& m) const {}
 		void operator()(const RuntimeData::Flags& f) const {}
+		void operator()(const RuntimeData::PluginStatus& p) const {} // [Plugins] Added.
 
 	private:
 		// bxt commands that should be executed when found during demo playback

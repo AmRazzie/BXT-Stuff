@@ -8,6 +8,10 @@ Used by hundreds if not thousands of speedrunners worldwide.
 
 Bunnymod XT provides state-of-the-art speedrunning and TASing features and utilities, ranging from detailed HUDs to advanced autostrafing. It is a successor to the obsoleted hlspbunny and Bunnymod Pro.
 
+## Plugins
+<!-- [Plugins] Added: this section. -->
+This fork can load plugins from the `bxt_plugins` folder next to the Bunnymod XT library. See [plugins/README.md](plugins/README.md) for how to use and write them.
+
 ## Why?
 
 Despite the "mod" in Bunnymod XT, this is not a mod in the usual sense. Most Half-Life modifications work by modifying the Half-Life SDK and distributing the resulting DLLs. This includes the deprecated Bunnymod Pro. The downside is that while you can "mod" Half-Life itself, you cannot "mod" another Half-Life mod. This is a serious limitation for speedrunners intending to speedrun Half-Life mods and expansions.

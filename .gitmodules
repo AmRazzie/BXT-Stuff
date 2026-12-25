@@ -16,3 +16,7 @@
 [submodule "discord-rpc"]
 	path = discord-rpc
 	url = https://github.com/YaLTeR/discord-rpc.git
+# [Plugins] Added: the language for the script plugins.
+[submodule "luau"]
+	path = luau
+	url = https://github.com/luau-lang/luau.git

@@ -1,0 +1,140 @@
+# Plugins for Bunnymod XT
+
+## Using plugins
+
+1. Make a folder called `bxt_plugins` next to `BunnymodXT.dll` (or `libBunnymodXT.so` on Linux).
+2. Copy the plugin's folder into it, for example `bxt_plugins/tankfird/main.lua`.
+3. Run `bxt_plugins_enable 1` in the console, or put it into your `autoexec.cfg`.
+
+| Command | What it does |
+| --- | --- |
+| `bxt_plugins_enable 1` | Turns plugins on and loads every plugin in the folder. They are off by default. |
+| `bxt_plugins_enable 0` | Unloads everything and turns plugins off. |
+| `bxt_plugin_load <name>` | Loads one plugin, or reloads it after a change to its files. |
+| `bxt_plugin_unload <name>` | Unloads one plugin. |
+| `bxt_plugin_list` | Shows the plugins, whether they are loaded, and their errors. |
+
+Plugins work with `sv_cheats 0`. Demos record which plugins were loaded. **Only use plugins from people you trust**, especially native ones, which can do anything on your computer.
+
+Included here:
+
+- `speed-meter`: a small example to start from.
+- `tankfird`: the features from Tankfird's version of Bunnymod XT.
+- `native-example`: the speed meter as a native plugin, which has to be compiled first.
+
+## Writing a script
+
+A plugin is a folder with `main.lua`, written in [Luau](https://luau.org). The name of the folder can have letters, digits, `-` and `_`. Edit the file, run `bxt_plugin_load <name>`, and the change is in the game.
+
+```lua
+local enabled = bxt.cvar("enabled", "1")
+
+bxt.on("hud", function(hud)
+	if enabled:bool() then
+		local velocity = bxt.player().velocity
+		hud:text(10, 200, string.format("%.1f", math.sqrt(velocity.x ^ 2 + velocity.y ^ 2)))
+	end
+end)
+```
+
+Commands and variables get a prefix from the folder name. In the folder `speed-meter`, `enabled` becomes `bxt_speed_meter_enabled`.
+
+If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't open files or start programs.
+
+The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `1`:
+
+```json
+{ "version": "1.0", "author": "You", "description": "What it does.", "api": 1 }
+```
+
+### Basics
+
+Positions, velocities and angles are Luau [vectors](https://luau.org/library#vector-library): `vector.create(x, y, z)`, `v.x`, `a + b`, `vector.magnitude(v)`.
+
+| Function | |
+| --- | --- |
+| `bxt.print(...)`, `print(...)` | Prints to the console. |
+| `bxt.run(text)` | Runs a console command after the current ones. |
+| `bxt.command(name, function(...))` | Adds a command. The function gets its arguments as strings. `"+name"` and `"-name"` also work. |
+| `bxt.cvar(name, default)` | Adds a variable with `:bool()`, `:number()`, `:int()`, `:string()` and `:set(value)`. |
+| `bxt.getcvar(name)` | The value of any variable in the game as a string, or `nil`. |
+| `require("file")` | Runs `file.lua` from the plugin's folder once and returns what it returned. |
+| `bxt.time()`, `bxt.map()`, `bxt.build()` | Game time, map name, and engine build such as `6153`. |
+| `bxt.timer()` | The BXT timer in seconds, and whether it's running. |
+| `bxt.player()` | A table with `origin`, `velocity`, `viewangles`, `health`, `armor`, `waterlevel` and `accurate`. |
+| `bxt.view()` | Position and angles of the camera. |
+| `bxt.angle_vectors(angles)` | The forward, right and up vectors. |
+| `bxt.plugin`, `bxt.system`, `bxt.api` | Name of the plugin's folder, `"windows"` or `"linux"`, and the plugin API version. |
+
+### Events
+
+`bxt.on(event, function)` calls the function when something happens:
+
+| Event | |
+| --- | --- |
+| `"hud"` | Drawing the HUD. Gets `hud`. |
+| `"world"` | Drawing the world. Gets `world`. |
+| `"frame"` | Every frame, also in the menu. |
+| `"map"` | The server has loaded a map. Gets its name. The entities don't exist yet. |
+| `"timer"` | The BXT timer has changed. Gets `"start"`, `"stop"` or `"reset"`. |
+| `"stuck"` | The player is stuck. `bxt.set_ground_entity(number)` works only here. |
+| `"unload"` | The plugin is about to be unloaded. |
+
+### Drawing
+
+Colors are from 0 to 255. In the `"hud"` event:
+
+| Function | |
+| --- | --- |
+| `hud:text(x, y, text [, r, g, b])` | Draws text and returns where it ends. The default color is `con_color`. |
+| `hud:list(x, y, lines)` | Draws a list of lines, continuing in the next column at the bottom of the screen. |
+| `hud:text_width(text)` | |
+| `hud:place(x, y, offset, anchor)` | The position with strings like the ones in `bxt_hud_*_offset` and `bxt_hud_*_anchor`. |
+| `hud.width`, `hud.height`, `hud.line_height` | |
+| `bxt.to_screen(point)` | Where a point in the world is on the screen, or `nil` if it's behind the camera. |
+
+In the `"world"` event:
+
+| Function | |
+| --- | --- |
+| `world:color(r, g, b [, a])`, `world:line_width(width)` | |
+| `world:mode(name)` | `"add"` (default), `"color"`, `"alpha"` or `"normal"`. |
+| `world:line(from, to)` | |
+| `world:lines(points)` | Many lines at once from an array of vectors, two for each line. Much faster than separate lines. |
+| `world:triangles(points)` | |
+| `world:box(corner, corner)`, `world:wirebox(corner, corner)` | |
+| `world:pyramid(base, width, height)`, `world:sphere(center, radius)` | |
+
+### Entities
+
+These need a running server, so they return `nil` or an empty list in demos and on other servers.
+
+| Function | |
+| --- | --- |
+| `bxt.entities([filter])` | An array of entities. The filter is a class name, or a table with any of `classname` (`"monster_*"` matches a prefix), `min`, `max`, `movetype`, `solid`, `not_solid` and `rotating`. It's faster than checking them in the script. |
+| `bxt.entity(number)`, `bxt.player_entity()` | |
+| `bxt.trace(from, to [, options])` | Options: `hull` (`"point"`, `"stand"`, `"duck"`, `"large"`), `entity` (use its size instead of a hull), `ignore` (the player by default), `ignore_monsters`. Returns `fraction`, `endpos`, `normal`, `entity`, `all_solid`, `start_solid`, `in_open`, `in_water`, `plane_distance` and `hitgroup`. |
+| `bxt.in_pvs(entity)` | Whether the entity's eyes are in the area potentially visible from the camera. |
+| `bxt.move()` | The player movement state: `on_ground`, `count`, and `physents` with `index`, `name`, `info`, `active` and `entity`. |
+
+Entities have the fields of `entvars_t`, such as `entity.classname`, `entity.origin`, `entity.health` or `entity.groundentity`, and also `index`, `valid`, `private_data` and `entvars`. Fields that aren't set are `nil`, and so are all fields after the entity is removed. Entities can't be changed from scripts.
+
+### Memory
+
+For debugging tools. Addresses differ between game versions, so check `bxt.build()`. Reading a wrong address returns `nil` and doesn't crash the game.
+
+| Function | |
+| --- | --- |
+| `bxt.memory.read(address, size)` | A Luau [buffer](https://luau.org/library#buffer-library). |
+| `bxt.memory.string(address [, max])` | |
+| `bxt.memory.module(name)` | Address and size of `"engine"`, `"client"`, `"server"` or a file name. |
+| `bxt.memory.find(module, "8B 44 ?? 04")` | |
+| `bxt.memory.symbol(module, name)` | |
+| `bxt.memory.world_graph()` | Address of the node graph. |
+| `bxt.entity_from_address(address)` | |
+
+## Writing a native plugin
+
+For things that scripts can't do, a plugin can be a 32-bit library: `plugin.dll` for Windows, `plugin.so` for Linux. The interface is in [`bxt_plugin.h`](../BunnymodXT/plugins/bxt_plugin.h), and [`native-example`](native-example/plugin.cpp) is a complete plugin. A mistake in a native plugin can crash the game.
+
+Libraries written in Go can't be unloaded, so the game has to be restarted to update them.

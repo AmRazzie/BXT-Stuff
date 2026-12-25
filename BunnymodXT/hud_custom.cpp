@@ -9,6 +9,7 @@
 #include "opengl_utils.hpp"
 #include "helper_functions.hpp"
 #include "splits.hpp"
+#include "plugins/game_engine.hpp" // [Plugins] Added.
 
 #include <GL/gl.h>
 
@@ -1844,6 +1845,8 @@ namespace CustomHud
 		timeRemainder = 0.0;
 		frames = 0;
 		SendTimeUpdate();
+		// [Plugins] Added: tells the plugins that the timer was reset.
+		Plugins::Dispatch(Plugins::Event::TIMER, "reset");
 	}
 
 	void SetCountingTime(bool counting)
@@ -1851,7 +1854,11 @@ namespace CustomHud
 		if (counting && !countingTime)
 			Interprocess::WriteTimerStart(GetTime());
 
+		const bool changed = counting != countingTime; // [Plugins] Added.
 		countingTime = counting;
+		// [Plugins] Added: tells the plugins that the timer has started or stopped.
+		if (changed)
+			Plugins::Dispatch(Plugins::Event::TIMER, counting ? "start" : "stop");
 	}
 
 	void SetInvalidRun(bool invalidated)
@@ -1905,6 +1912,26 @@ namespace CustomHud
 	{
 		return si;
 	}
+
+	// [Plugins] Added from here: functions for the plugins.
+	bool GetPlayerInfo(playerinfo& info)
+	{
+		info = player;
+		if (const auto engine = ClientDLL::GetInstance().pEngfuncs)
+			engine->GetViewAngles(info.viewangles);
+		return HwDLL::GetInstance().TryGettingAccurateInfo(info.origin, info.velocity, info.health, info.armorvalue, info.waterlevel, info.stamina);
+	}
+
+	void PrepareForPlugins()
+	{
+		UpdateColors();
+	}
+
+	int DrawPluginString(int x, int y, const char* s, const float* color)
+	{
+		return color ? DrawString(x, y, s, color[0], color[1], color[2]) : DrawString(x, y, s);
+	}
+	// [Plugins] End of added code.
 
 	void UpdateTASEditorStatus(const HLTAS::Frame& frame_bulk, const float& player_vel, const float& player_zvel, const float player_pos[3], const float& player_realyaw, const float& player_health, const float& player_armor, const float& player_stamina)
 	{

@@ -121,6 +121,13 @@ include_directories (SYSTEM ${Boost_INCLUDE_DIR})
 
 set (RapidJSON_ROOT "${CMAKE_SOURCE_DIR}/rapidjson")
 
+# [Plugins] Added: Luau for script plugins. Only the compiler and the virtual machine are used.
+set (LUAU_BUILD_CLI OFF CACHE BOOL "Build CLI" FORCE)
+set (LUAU_BUILD_TESTS OFF CACHE BOOL "Build tests" FORCE)
+set (LUAU_STATIC_CRT ON CACHE BOOL "Link with the static CRT (/MT)" FORCE)
+add_subdirectory (luau EXCLUDE_FROM_ALL)
+set_target_properties (Luau.Ast Luau.Bytecode Luau.Compiler Luau.VM PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # hltas is already included as part of hlstrafe.
 add_subdirectory (hlstrafe)
 add_subdirectory (taslogger)
@@ -181,6 +188,14 @@ set (HEADER_FILES
 	BunnymodXT/simulation_ipc.hpp
 	BunnymodXT/splits.hpp
 	BunnymodXT/helper_functions.hpp
+	# [Plugins] Added the seven headers below.
+	BunnymodXT/plugins/bxt_plugin.h
+	BunnymodXT/plugins/engine.hpp
+	BunnymodXT/plugins/game_engine.hpp
+	BunnymodXT/plugins/manager.hpp
+	BunnymodXT/plugins/native_plugin.hpp
+	BunnymodXT/plugins/plugin.hpp
+	BunnymodXT/plugins/script_plugin.hpp
 	BunnymodXT/git_revision.hpp)
 
 set (SOURCE_FILES
@@ -208,6 +223,12 @@ set (SOURCE_FILES
 	BunnymodXT/simulation_ipc.cpp
 	BunnymodXT/splits.cpp
 	BunnymodXT/helper_functions.cpp
+	# [Plugins] Added the five files below.
+	BunnymodXT/plugins/game_engine.cpp
+	BunnymodXT/plugins/manager.cpp
+	BunnymodXT/plugins/native_plugin.cpp
+	BunnymodXT/plugins/plugin.cpp
+	BunnymodXT/plugins/script_plugin.cpp
 	${CMAKE_CURRENT_BINARY_DIR}/BunnymodXT/git_revision.cpp)
 
 if (MSVC)
@@ -241,12 +262,18 @@ if (NOT MSVC)
 	endif ()
 endif ()
 
-target_link_libraries (BunnymodXT hltas-cpp hlstrafe taslogger discord-rpc)
+# [Plugins] Changed: added Luau.Compiler and Luau.VM.
+target_link_libraries (BunnymodXT hltas-cpp hlstrafe taslogger discord-rpc Luau.Compiler Luau.VM)
 if (NOT MSVC)
-	target_link_libraries (BunnymodXT pthread rt GL)
+	# [Plugins] Changed: added dl, for loading native plugins.
+	target_link_libraries (BunnymodXT pthread rt GL dl)
 else()
 	add_dependencies (BunnymodXT MinHook)
 	target_link_libraries (BunnymodXT opengl32)
 endif ()
 
 install (TARGETS BunnymodXT)
+
+# [Plugins] Added: tests for the plugin system. They aren't built by default.
+enable_testing ()
+add_subdirectory (tests/plugins EXCLUDE_FROM_ALL)

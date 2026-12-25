@@ -67,6 +67,14 @@ namespace RuntimeData
 		int flags;
 	};
 
+	// [Plugins] Added. Written for every loaded plugin when the recording starts, and when plugins are loaded and unloaded later.
+	struct PluginStatus {
+		std::string name;
+		std::string version;
+		uint64_t hash; // FNV-1a of the plugin's files.
+		bool loaded;
+	};
+
 	using Data = boost::variant<VersionInfo,
 	                            CVarValues,
 	                            Time,
@@ -80,7 +88,8 @@ namespace RuntimeData
 	                            Edicts,
 	                            PlayerHealth,
 	                            SplitMarker,
-	                            Flags>;
+	                            Flags,
+	                            PluginStatus>; // [Plugins] Changed: added PluginStatus at the end.
 
 	void Add(Data data);
 	void Clear();
