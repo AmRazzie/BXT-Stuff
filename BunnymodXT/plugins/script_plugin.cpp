@@ -1194,6 +1194,7 @@ namespace Plugins
 
 	bool ScriptPlugin::Call(int arguments, int results, std::chrono::milliseconds limit, std::string& error)
 	{
+		const DecimalPoint decimal_point;
 		current_limit = limit;
 		deadline = std::chrono::steady_clock::now() + limit;
 
@@ -1221,6 +1222,7 @@ namespace Plugins
 			source.erase(0, 3);
 		AddToHash(source);
 
+		const DecimalPoint decimal_point;
 		lua_CompileOptions options{};
 		options.optimizationLevel = 1;
 		options.debugLevel = 1;

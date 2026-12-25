@@ -73,6 +73,21 @@ namespace Plugins
 		Manager& manager;
 	};
 
+	// While this exists, numbers have a decimal point on this thread, also when the computer uses a comma.
+	// Convert() in SPTLib switches the whole library to the computer's language for a moment. When two threads do that
+	// at once, it can stay that way, and then "0.01" isn't a number anymore.
+	class DecimalPoint
+	{
+	public:
+		DecimalPoint();
+		~DecimalPoint();
+		DecimalPoint(const DecimalPoint&) = delete;
+		DecimalPoint& operator=(const DecimalPoint&) = delete;
+
+	private:
+		void* previous = nullptr;
+	};
+
 	std::string Lower(std::string s);
 	bool ReadFile(const std::filesystem::path& path, std::string& contents);
 	// Pattern is hexadecimal bytes separated by spaces, with ?? for any byte. Returns 0 if it's not found.

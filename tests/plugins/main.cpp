@@ -2,6 +2,7 @@
 
 #include "../../BunnymodXT/stdafx.hpp"
 
+#include <clocale>
 #include <filesystem>
 #include <iostream>
 #include <map>
@@ -542,6 +543,34 @@ static void TestVariables()
 	restart();
 	CHECK(engine.Has("Couldn't read the settings of a"));
 	CHECK(engine.cvars["bxt_x"] == "1");
+}
+
+// Finnish computers write 0.01 as 0,01.
+static void TestDecimalComma()
+{
+	const auto use_comma = [] {
+		for (const auto name : { "fi_FI.UTF-8", "Finnish_Finland.1252" })
+			if (std::setlocale(LC_ALL, name) && std::strtod("0.5", nullptr) == 0)
+				return true;
+		return false;
+	};
+	bool comma = false;
+	std::thread([&] { comma = use_comma(); }).join();
+	if (!comma) {
+		std::cout << "Finnish isn't installed, so the decimal comma isn't tested\n";
+		std::setlocale(LC_ALL, "C");
+		return;
+	}
+
+	Game game;
+	game.Write("a/main.lua", "local x = 0.01 bxt.command('bxt_test', function(n)"
+		"bxt.print(tostring(x), tostring(tonumber(n)), string.format('%.2f', 1.5)) end)");
+	game.manager->SetEnabled(true);
+	CHECK(game.manager->GetLoaded().size() == 1);
+	std::thread([&] { use_comma(); }).join();
+	game.manager->OnCommand({ "bxt_test", "2.25" });
+	CHECK(game.engine.Has("0.01 2.25 1.50"));
+	std::setlocale(LC_ALL, "C");
 }
 
 static void TestAll()
@@ -1781,6 +1810,7 @@ int main()
 	TestManager();
 	TestRemembering();
 	TestVariables();
+	TestDecimalComma();
 	TestAll();
 	TestConflicts();
 	TestSandbox();

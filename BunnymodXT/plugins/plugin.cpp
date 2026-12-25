@@ -5,6 +5,9 @@
 
 #include "manager.hpp"
 
+#include <clocale>
+#include <locale.h>
+
 namespace Plugins
 {
 	Event EventByName(const std::string& name)
@@ -42,6 +45,32 @@ namespace Plugins
 			hash *= 0x100000001B3;
 		}
 	}
+
+#ifdef _WIN32
+	DecimalPoint::DecimalPoint()
+	{
+		// From then on other threads can't change it for this thread, so this isn't undone.
+		if (_configthreadlocale(0) != _ENABLE_PER_THREAD_LOCALE) {
+			_configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
+			std::setlocale(LC_ALL, "C");
+		}
+	}
+
+	DecimalPoint::~DecimalPoint() = default;
+#else
+	DecimalPoint::DecimalPoint()
+	{
+		static const locale_t c_locale = newlocale(LC_ALL_MASK, "C", nullptr);
+		if (c_locale)
+			previous = uselocale(c_locale);
+	}
+
+	DecimalPoint::~DecimalPoint()
+	{
+		if (previous)
+			uselocale(static_cast<locale_t>(previous));
+	}
+#endif
 
 	std::string Lower(std::string s)
 	{

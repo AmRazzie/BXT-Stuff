@@ -274,6 +274,9 @@ namespace Plugins
 			return;
 		restored = true;
 
+		// On Windows this keeps the numbers of Bunnymod XT's own variables right too.
+		const DecimalPoint decimal_point;
+
 		if (enable_at_start && !enabled)
 			SetEnabled(true);
 	}
