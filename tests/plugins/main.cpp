@@ -1018,6 +1018,8 @@ static void TestCameraViews()
 	view.width = 160;
 	view.height = 120;
 	int me, other;
+	view.fov = 45;
+	float engine_fov = 106;
 	CHECK(camera.Set(&me, &view));
 	CHECK(!camera.Set(&other, &view));
 	CHECK(!camera.Set(&other, nullptr));
@@ -1053,6 +1055,10 @@ static void TestCameraViews()
 		CHECK(game.scissors.size() == 2 && (game.scissors[1] == std::array<int, 4>{ 20, 680, 320, 240 }));
 		CHECK((game.scissors[0] == std::array<int, 4>{ 18, 678, 324, 244 }));
 		CHECK(!viewmodel->model);
+		// The camera's field of view stays until its view is over, because the engine uses it more than once.
+		camera.SetFov(engine_fov);
+		camera.SetFov(engine_fov);
+		CHECK(engine_fov == 45);
 		CHECK(camera.SkipFade());
 		// The monster was only received for the first frame.
 		CHECK(game.visible.size() == (frame == 0 ? 2u : 1u));
@@ -1062,6 +1068,9 @@ static void TestCameraViews()
 
 		CHECK(camera.BeginView(params, false));
 		CHECK(!camera.DrawingCamera() && !camera.DrawingPlayer() && params.onlyClientDraw && !params.nextView);
+		CHECK(engine_fov == 106);
+		camera.SetFov(engine_fov);
+		CHECK(engine_fov == 106);
 		CHECK(params.vieworg[0] == 11 && params.viewangles[1] == 22 && params.viewport[0] == 0 && params.viewport[2] == 640);
 		CHECK(game.scissor && (game.scissors.back() == std::array<int, 4>{ 0, 0, 0, 0 }));
 		camera.EndTriangles();
@@ -1080,11 +1089,12 @@ static void TestCameraViews()
 	camera.EndPlayerView(params);
 	camera.BeginView(params, false);
 	CHECK(!camera.SkipFade() && game.visible.empty());
+	camera.SetFov(engine_fov);
 	camera.BeginView(params, false);
 	camera.EndTriangles();
 	CHECK(game.scissor);
 	camera.EndFrame();
-	CHECK(!game.scissor);
+	CHECK(!game.scissor && engine_fov == 106);
 
 	// An engine that doesn't draw the other views, and one that keeps nextView.
 	begin_frame();

@@ -64,7 +64,9 @@ namespace Plugins
 
 		bool DrawingPlayer() const { return pass == Pass::PLAYER; }
 		bool DrawingCamera() const { return pass == Pass::CAMERA; }
-		float Fov() const { return drawn.fov; }
+		// Called when the engine is about to use its field of view. The engine first uses it to skip what's outside of the
+		// view and then again for drawing, so it stays changed until the camera's view is over.
+		void SetFov(float& engine_fov);
 		// Called when the engine gets the strength of the screen fade. Returns true if this view shouldn't have it.
 		bool SkipFade();
 
@@ -91,6 +93,7 @@ namespace Plugins
 
 		void BeginCamera(ref_params_s& params, bool third_person);
 		void BeginRestore(ref_params_s& params);
+		void RestoreFov();
 
 		static constexpr int MAX_ENTITIES = 4096;
 
@@ -112,6 +115,8 @@ namespace Plugins
 		} player = {};
 		cl_entity_s* viewmodel = nullptr;
 		void* viewmodel_model = nullptr;
+		float* changed_fov = nullptr;
+		float player_fov = 0;
 
 		int last_index = INT32_MAX;
 		int own_count = 0, extra_count = 0;

@@ -8337,13 +8337,11 @@ HOOK_DEF_0(HwDLL, void, __cdecl, R_StudioRenderModel)
 HOOK_DEF_0(HwDLL, void, __cdecl, R_SetFrustum)
 {
 	// [Plugins] Added start: the camera of the plugins has its own field of view.
-	const auto& camera = Plugins::GetCamera();
+	auto& camera = Plugins::GetCamera();
 	if (!camera.DrawingPlayer()) {
-		const float player_fov = *scr_fov_value;
-		if (camera.DrawingCamera())
-			*scr_fov_value = camera.Fov();
+		if (scr_fov_value)
+			camera.SetFov(*scr_fov_value);
 		ORIG_R_SetFrustum();
-		*scr_fov_value = player_fov;
 		return;
 	}
 	// [Plugins] Added end.

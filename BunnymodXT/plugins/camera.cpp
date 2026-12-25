@@ -157,8 +157,27 @@ namespace Plugins
 		}
 	}
 
+	void Camera::SetFov(float& engine_fov)
+	{
+		if (pass != Pass::CAMERA)
+			return;
+		if (!changed_fov) {
+			changed_fov = &engine_fov;
+			player_fov = engine_fov;
+		}
+		engine_fov = drawn.fov;
+	}
+
+	void Camera::RestoreFov()
+	{
+		if (changed_fov)
+			*changed_fov = player_fov;
+		changed_fov = nullptr;
+	}
+
 	void Camera::BeginRestore(ref_params_t& params)
 	{
+		RestoreFov();
 		pass = Pass::RESTORE;
 		restored = true;
 
@@ -187,6 +206,7 @@ namespace Plugins
 
 	void Camera::EndFrame()
 	{
+		RestoreFov();
 		if (scissor)
 			game.SetScissor(nullptr);
 		scissor = false;
