@@ -134,6 +134,85 @@ namespace Plugins
 		return found;
 	}
 
+	void Manager::ReadVariables(Entry& entry)
+	{
+		std::string json;
+		if (!ReadFile(entry.plugin->info.folder / SETTINGS_NAME, json))
+			return;
+
+		rapidjson::Document document;
+		document.Parse(json.c_str());
+		if (document.HasParseError() || !document.IsObject()) {
+			Print("Couldn't read the settings of " + entry.plugin->info.name + ", so its variables have their default values.");
+			return;
+		}
+		for (const auto& member : document.GetObject())
+			if (member.value.IsString())
+				entry.saved[member.name.GetString()] = member.value.GetString();
+	}
+
+	void Manager::SaveVariables(Entry& entry)
+	{
+		// Variables that the plugin didn't add this time, for example because of an error, keep their saved values.
+		auto values = entry.saved;
+		for (const auto& variable : entry.variables) {
+			const auto value = engine.CVarString(variable.second.cvar);
+			if (value == variable.second.default_value)
+				values.erase(variable.first);
+			else
+				values[variable.first] = value;
+		}
+		if (values == entry.saved)
+			return;
+		entry.saved = std::move(values);
+
+		rapidjson::StringBuffer buffer;
+		rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+		writer.StartObject();
+		for (const auto& value : entry.saved) {
+			writer.Key(value.first.c_str());
+			writer.String(value.second.c_str());
+		}
+		writer.EndObject();
+
+		const auto path = entry.plugin->info.folder / SETTINGS_NAME;
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		file << buffer.GetString() << '\n';
+		file.close();
+		if (!file && !entry.save_failed) {
+			entry.save_failed = true;
+			Print("Couldn't save " + path.u8string() + ", so its variables won't be remembered after restarting the game.");
+		}
+	}
+
+	void Manager::Reset(const std::string& name)
+	{
+		if (const auto entry = Find(name)) {
+			for (const auto& variable : entry->variables)
+				engine.CVarSet(variable.second.cvar, variable.second.default_value);
+			// Also forgets the variables that the plugin doesn't have anymore.
+			entry->saved.clear();
+			std::error_code ec;
+			fs::remove(entry->plugin->info.folder / SETTINGS_NAME, ec);
+			SaveVariables(*entry);
+			Print("The variables of " + entry->plugin->info.name + " have their default values again.");
+			return;
+		}
+
+		for (const auto& info : Scan()) {
+			if (Lower(info.name) != Lower(name))
+				continue;
+			std::error_code ec;
+			fs::remove(info.folder / SETTINGS_NAME, ec);
+			for (auto& owner : value_owners)
+				if (owner.second == info.name)
+					owner.second.clear();
+			Print("The variables of " + info.name + " will have their default values when it's loaded.");
+			return;
+		}
+		Print("There's no plugin " + name + " in " + folder.u8string());
+	}
+
 	void Manager::ReadSettings()
 	{
 		std::string json;
@@ -288,6 +367,7 @@ namespace Plugins
 		std::string error;
 		++depth;
 		new_conflict.reset();
+		ReadVariables(added);
 		const bool loaded = added.plugin->Load(error) && !new_conflict;
 		--depth;
 
@@ -316,6 +396,7 @@ namespace Plugins
 		}
 
 		new_conflict.reset();
+		SaveVariables(entry);
 
 		for (auto& command : commands)
 			if (command.second.plugin == entry.plugin.get())
@@ -435,6 +516,16 @@ namespace Plugins
 		}
 		--depth;
 
+		if (event == Event::FRAME && depth == 0) {
+			// The values can change in many ways, so check them once a second.
+			const auto now = std::chrono::steady_clock::now();
+			if (now - last_save >= std::chrono::seconds(1)) {
+				last_save = now;
+				for (auto& entry : entries)
+					SaveVariables(*entry);
+			}
+		}
+
 		if (failed)
 			SweepAndResolve();
 		else if (event == Event::MAP && depth == 0)
@@ -493,7 +584,20 @@ namespace Plugins
 			if (!commands.count(key) || !commands[key].plugin)
 				names.erase(key);
 			error = "couldn't add the variable " + name + ", the game or Bunnymod XT already uses this name";
+			return nullptr;
 		}
+
+		const auto entry = Find(plugin.info.name);
+		// After reloading the plugin the variable still has its value.
+		auto& owner = value_owners[key];
+		if (owner != plugin.info.name) {
+			owner = plugin.info.name;
+			const auto saved = entry->saved.find(name);
+			const auto& value = saved != entry->saved.end() ? saved->second : default_value;
+			if (engine.CVarString(cvar) != value)
+				engine.CVarSet(cvar, value);
+		}
+		entry->variables[name] = { cvar, default_value };
 		return cvar;
 	}
 
@@ -595,6 +699,7 @@ namespace Plugins
 		UnloadAll();
 		commands.clear();
 		names.clear();
+		value_owners.clear();
 		conflicts.clear();
 		choices_registered = false;
 	}
