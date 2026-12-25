@@ -46,8 +46,8 @@ BXT_PLUGIN_EXPORT int BXT_CALL bxt_plugin_main(const bxt_api* bxt, bxt_plugin* p
 		return 0;
 
 	api = bxt;
-	enabled = api->cvar(plugin, "enabled", "1");
-	if (!enabled || !api->command(plugin, "reset", reset, NULL))
+	enabled = api->cvar(plugin, "bxt_native_example_enabled", "1");
+	if (!enabled || !api->command(plugin, "bxt_native_example_reset", reset, NULL))
 		return 0;
 	api->on(plugin, BXT_EVENT_HUD, draw, NULL);
 	return 1;

@@ -61,10 +61,8 @@ namespace Plugins
 		static int BXT_CALL Command(bxt_plugin* plugin, const char* name, bxt_command_fn function, void* user)
 		{
 			auto& self = Self(plugin);
-			const auto full_name = self.FullName(name, true);
-			if (full_name.empty() || !function)
-				return 0;
-			if (!self.manager.AddCommand(self, full_name, static_cast<int>(self.commands.size())))
+			std::string error;
+			if (!function || !self.manager.AddCommand(self, name, static_cast<int>(self.commands.size()), error))
 				return 0;
 			self.commands.push_back({ function, user });
 			return 1;
@@ -73,10 +71,8 @@ namespace Plugins
 		static bxt_cvar* BXT_CALL AddCVar(bxt_plugin* plugin, const char* name, const char* default_value)
 		{
 			auto& self = Self(plugin);
-			const auto full_name = self.FullName(name, false);
-			if (full_name.empty())
-				return nullptr;
-			return reinterpret_cast<bxt_cvar*>(self.Engine().RegisterCVar(full_name, default_value));
+			std::string error;
+			return reinterpret_cast<bxt_cvar*>(self.manager.AddCVar(self, name, default_value, error));
 		}
 
 		static size_t BXT_CALL CVarString(bxt_plugin* plugin, bxt_cvar* cvar, char* out, size_t size)

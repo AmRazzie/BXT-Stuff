@@ -276,10 +276,9 @@ static void TestManager()
 		changes.push_back((loaded ? "+" : "-") + plugin.name);
 	};
 
-	game.Write("a/main.lua", "bxt.command('hi', function(...) print('hi', ...) end) bxt.on('unload', function() print('bye a') end)");
+	game.Write("a/main.lua", "bxt.command('bxt_a_hi', function(...) print('hi', ...) end) bxt.on('unload', function() print('bye a') end)");
 	game.Write("a/plugin.json", "{ \"version\": \"1.2\", \"author\": \"Someone\", \"description\": \"Says hi.\", }");
-	game.Write("b-c/main.lua", "bxt.cvar('x', 5)");
-	game.Write("b_c/main.lua", "");
+	game.Write("b-c/main.lua", "bxt.cvar('bxt_b_c_x', 5)");
 	game.Write("bad name/main.lua", "");
 	game.Write("empty/readme.txt", "");
 	game.Write("nested/nested/main.lua", "");
@@ -300,7 +299,6 @@ static void TestManager()
 	manager.SetEnabled(true);
 	CHECK(engine.Has("Loaded plugin a 1.2."));
 	CHECK(engine.Has("Loaded plugin b-c."));
-	CHECK(engine.Has("b_c can't be loaded: its name is too similar to b-c"));
 	CHECK(engine.Has("bad name can't be loaded: the folder name can only have"));
 	CHECK(engine.Has("empty can't be loaded: there's no main.lua"));
 	CHECK(engine.Has("Move nested from it to bxt_plugins"));
@@ -337,7 +335,7 @@ static void TestManager()
 	// Reloading picks up the changes to the file, and keeps the values of variables.
 	const auto hash = manager.GetLoaded()[0].hash;
 	engine.cvars["bxt_b_c_x"] = "7";
-	game.Write("b-c/main.lua", "print('x is', bxt.cvar('x', 5):int())");
+	game.Write("b-c/main.lua", "print('x is', bxt.cvar('bxt_b_c_x', 5):int())");
 	engine.console.clear();
 	CHECK(manager.Load("b-c"));
 	CHECK(engine.Has("x is 7"));
@@ -431,6 +429,94 @@ static void TestRemembering()
 	CHECK(!game.manager->IsEnabled());
 }
 
+static void TestConflicts()
+{
+	Game game;
+	auto& engine = game.engine;
+	const auto loaded = [&] {
+		std::string names;
+		for (const auto& plugin : game.manager->GetLoaded())
+			names += plugin.name + " ";
+		return names;
+	};
+
+	game.Write("a/main.lua", "bxt.cvar('bxt_x', 1) bxt.command('bxt_a', function() print('from a') end)");
+	game.Write("b/main.lua", "bxt.cvar('bxt_b', 1) pcall(bxt.command, 'BXT_X', print)");
+	game.Write("c/main.lua", "bxt.cvar('bxt_c', 1)");
+	game.Write("d/main.lua", "bxt.command('bxt_a', function() print('from d') end)");
+
+	// The question comes after everything is loaded, one conflict at a time.
+	game.manager->SetEnabled(true);
+	CHECK(loaded() == "a c ");
+	CHECK(engine.Has("PLUGIN CONFLICT: a and b both use BXT_X"));
+	CHECK(!engine.Has("a and d both use"));
+	CHECK(engine.console.find("PLUGIN CONFLICT") > engine.console.find("Loaded plugin c"));
+	CHECK(engine.commands.count("1") && engine.commands.count("2"));
+
+	// It's repeated when a map is loaded, and in the list.
+	engine.console.clear();
+	game.manager->Dispatch(Event::MAP, "c1a0");
+	CHECK(engine.Has("1 - disable a (loaded now)"));
+	engine.console.clear();
+	game.manager->PrintList();
+	CHECK(engine.Has("- b (script): error, it uses BXT_X like a"));
+	CHECK(engine.Has("2 - disable b"));
+
+	engine.console.clear();
+	game.manager->OnCommand({ "2" });
+	CHECK(engine.Has("Disabled plugin b."));
+	CHECK(engine.Has("PLUGIN CONFLICT: a and d both use bxt_a"));
+	CHECK(loaded() == "a c ");
+
+	// Disabling the loaded one loads the other one.
+	engine.console.clear();
+	game.manager->OnCommand({ "1" });
+	CHECK(engine.Has("Disabled plugin a.") && !engine.Has("CONFLICT"));
+	CHECK(loaded() == "c d ");
+	game.manager->OnCommand({ "bxt_a" });
+	CHECK(engine.Has("from d"));
+	game.manager->OnCommand({ "1" });
+	CHECK(engine.Has("There are no plugin conflicts"));
+	CHECK(loaded() == "c d ");
+
+	// The choice is remembered.
+	game.manager->OnEngineUnload();
+	engine.commands.clear();
+	engine.console.clear();
+	game.manager->Restore();
+	CHECK(loaded() == "c d ");
+	CHECK(!engine.Has("CONFLICT"));
+
+	// Loading the disabled one asks again, and unloading with the command works as an answer too.
+	CHECK(!game.manager->Load("a"));
+	CHECK(engine.Has("PLUGIN CONFLICT: d and a both use bxt_a"));
+	CHECK(game.manager->Unload("d"));
+	CHECK(loaded() == "c a ");
+
+	// A name that is added later. The same name can be used by the same plugin after reloading it.
+	game.Write("e/main.lua", "bxt.on('hud', function() bxt.cvar('bxt_c', 1) end)");
+	CHECK(game.manager->Load("e"));
+	CHECK(game.manager->Load("c"));
+	engine.console.clear();
+	game.Hud();
+	CHECK(engine.Has("PLUGIN CONFLICT: c and e both use bxt_c"));
+	CHECK(loaded() == "a c ");
+	game.manager->OnCommand({ "2" });
+	CHECK(loaded() == "a c ");
+
+	// Names of BXT itself. There's nothing to choose, because BXT can't be disabled.
+	engine.game_cvars["bxt_hud"] = "1";
+	game.Write("f/main.lua", "bxt.cvar('bxt_hud', 0)");
+	engine.console.clear();
+	CHECK(!game.manager->Load("f"));
+	CHECK(engine.Has("couldn't add the variable bxt_hud, the game or Bunnymod XT already uses this name"));
+	CHECK(!engine.Has("CONFLICT"));
+
+	// Similar names are fine.
+	game.Write("f/main.lua", "bxt.cvar('bxt_hud_2', 0)");
+	CHECK(game.manager->Load("f"));
+}
+
 static void TestSandbox()
 {
 	Game game;
@@ -465,7 +551,7 @@ static void TestSandbox()
 		"pcall(function() while true do table.insert(t, string.rep('x', 1e5) .. #t) end end)\n"
 		"pcall(function() while true do table.insert(t, tostring(#t)) end end)\n"
 		"bxt.on('hud', function(hud) table.insert(t, {}) end)\n"
-		"bxt.command('c', function() end)\n");
+		"bxt.command('bxt_test_c', function() end)\n");
 	for (int i = 0; i < 1000 && game.manager->AnyLoaded(); ++i) {
 		game.Hud();
 		game.manager->OnCommand({ "bxt_test_c", std::string(100000, 'y') + std::to_string(i) });
@@ -493,17 +579,17 @@ static void TestApi()
 		ok, err = pcall(require, "loop")
 		assert(not ok and string.find(err, "requires itself"), err)
 
-		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil)
+		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil and tonumber(bxt.getcvar("nope")) == nil)
 		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 1)
 		local seconds, running = bxt.timer()
 		assert(seconds == 61.5 and running)
 
-		local c = bxt.cvar("flag", true)
+		local c = bxt.cvar("bxt_test_flag", true)
 		assert(c:bool() and c:string() == "1" and typeof(c) == "cvar")
 		c:set(false) assert(not c:bool())
 		c:set(3.7) assert(c:int() == 3 and math.abs(c:number() - 3.7) < 1e-5)
-		assert(not pcall(bxt.cvar, "bad name") and not pcall(bxt.command, "", print))
-		bxt.command("+hold", function() print("held") end)
+		assert(not pcall(bxt.cvar, "bad name") and not pcall(bxt.command, "", print) and not pcall(bxt.command, "1", print) and not pcall(bxt.cvar, "+x"))
+		bxt.command("+bxt_test_hold", function() print("held") end)
 
 		local doors = bxt.entities("func_door")
 		assert(#doors == 2 and doors[1].index == 3 and doors[1].origin == vector.create(1, 2, 3))
@@ -523,7 +609,7 @@ static void TestApi()
 		bxt.run("echo hello")
 		bxt.on("map", function(name) print("map", name) end)
 		bxt.on("timer", function(state) print("timer", state) end)
-		bxt.command("door", function() print("door", doors[1].valid, doors[1].health) end)
+		bxt.command("bxt_test_door", function() print("door", doors[1].valid, doors[1].health) end)
 		local kept
 		bxt.on("hud", function(hud)
 			kept = hud
@@ -607,7 +693,7 @@ static void TestApi()
 	engine.game_cvars["bxt_test_taken"] = "1";
 	engine.commands.insert("bxt_test_busy");
 	engine.console.clear();
-	game.Run("print(pcall(bxt.cvar, 'taken')) print(pcall(bxt.command, 'busy', print))");
+	game.Run("print(pcall(bxt.cvar, 'bxt_test_taken')) print(pcall(bxt.command, 'bxt_test_busy', print))");
 	CHECK(engine.Has("couldn't add the variable bxt_test_taken"));
 	CHECK(engine.Has("couldn't add the command bxt_test_busy"));
 }
@@ -692,25 +778,25 @@ static void TestTankfird()
 	game.World();
 	CHECK(engine.texts.empty() && engine.drawn.empty());
 
-	cvars["bxt_tankfird_hud_entities"] = "1";
-	cvars["bxt_tankfird_hud_entities_min"] = "1";
-	cvars["bxt_tankfird_hud_entities_max"] = "2";
+	engine.cvars["bxt_hud_entities_range"] = "1";
+	cvars["bxt_hud_entities_min"] = "1";
+	cvars["bxt_hud_entities_max"] = "2";
 	game.Hud();
 	CHECK(engine.texts.size() == 2);
 	CHECK(engine.Drew("1: player") && engine.Drew("2: func_rotating - fan"));
 	CHECK(engine.texts[0].x == 2 && engine.texts[0].y == 32);
-	cvars["bxt_tankfird_hud_entities"] = "0";
+	engine.cvars["bxt_hud_entities_range"] = "0";
 
-	cvars["bxt_tankfird_hud_entities_avel"] = "1";
+	cvars["bxt_hud_entities_avel"] = "1";
 	game.Hud();
 	CHECK(engine.texts.size() == 1 && engine.Drew("2: func_rotating - fan 0 100 0"));
-	cvars["bxt_tankfird_hud_entities_avel"] = "2";
+	cvars["bxt_hud_entities_avel"] = "2";
 	game.Hud();
 	CHECK(engine.Drew("2: func_rotating - fan 0 100 0 | 12 2 | 10"));
-	cvars["bxt_tankfird_hud_entities_avel"] = "0";
+	cvars["bxt_hud_entities_avel"] = "0";
 
 	const auto physents = [&](const char* value, size_t texts, size_t drawn) {
-		cvars["bxt_tankfird_hud_physents"] = value;
+		cvars["bxt_hud_physents"] = value;
 		game.Hud();
 		game.World();
 		CHECK(engine.texts.size() == texts);
@@ -728,21 +814,21 @@ static void TestTankfird()
 
 	game.manager->Dispatch(Event::STUCK);
 	CHECK(engine.ground_entity == -1);
-	cvars["bxt_tankfird_set_groundentity"] = "19";
+	cvars["bxt_ch_set_groundentity"] = "19";
 	game.manager->Dispatch(Event::STUCK);
 	CHECK(engine.ground_entity == 19);
 
 	// Copy the entity in front of the camera.
 	engine.trace.entity = 2;
-	game.manager->OnCommand({ "bxt_tankfird_rot_ent" });
+	game.manager->OnCommand({ "bxt_ch_rot_ent" });
 	CHECK(engine.Has("Origin: 10 20 30") && engine.Has("AVelocity: 0 100 0"));
 	CHECK(Near(engine.trace_end.x, 8193) && Near(engine.trace_end.y, 2));
 
 	// The player is 90 units from the center, and it turns by 100 * 0.1 = 10 degrees.
-	game.manager->OnCommand({ "bxt_tankfird_rot_ft", "0.1" });
+	game.manager->OnCommand({ "bxt_ch_rot_ft", "0.1" });
 	engine.trace = { false, false, true, false, 0.5f, { 101, 21, 30 }, 4, { 1, 0, 0 }, 2, 0 };
-	cvars["bxt_tankfird_hud_rotate_trace"] = "1";
-	cvars["bxt_tankfird_show_rotate_trace"] = "1";
+	cvars["bxt_hud_rotate_trace"] = "1";
+	cvars["bxt_show_rotate_trace"] = "1";
 	game.Hud();
 	const double angle = 10 * M_PI / 180;
 	CHECK(engine.trace_options.entity == 1);
@@ -755,24 +841,24 @@ static void TestTankfird()
 	game.World();
 	CHECK(engine.drawn.size() == 4);
 
-	game.manager->OnCommand({ "bxt_tankfird_rot_trace" });
-	cvars["bxt_tankfird_show_rotate_trace"] = "2";
+	game.manager->OnCommand({ "bxt_ch_rot_trace" });
+	cvars["bxt_show_rotate_trace"] = "2";
 	game.World();
 	CHECK(engine.drawn.size() == 8);
 
-	game.manager->OnCommand({ "bxt_tankfird_rot_pos", "1", "2" });
-	CHECK(engine.Has("Usage: bxt_tankfird_rot_pos <x> <y> <z>"));
-	game.manager->OnCommand({ "bxt_tankfird_rot_pos", "1", "2", "3" });
-	game.manager->OnCommand({ "bxt_tankfird_rot_ft", "x" });
+	game.manager->OnCommand({ "bxt_ch_rot_pos", "1", "2" });
+	CHECK(engine.Has("Usage: bxt_ch_rot_pos <x> <y> <z>"));
+	game.manager->OnCommand({ "bxt_ch_rot_pos", "1", "2", "3" });
+	game.manager->OnCommand({ "bxt_ch_rot_ft", "x" });
 
 	// All displays on without a server, like in the main menu or in a demo.
 	engine.active = false;
-	cvars["bxt_tankfird_hud_entities"] = "1";
-	cvars["bxt_tankfird_hud_entities_avel"] = "2";
-	cvars["bxt_tankfird_hud_physents"] = "3";
+	engine.cvars["bxt_hud_entities_range"] = "1";
+	cvars["bxt_hud_entities_avel"] = "2";
+	cvars["bxt_hud_physents"] = "3";
 	game.Hud();
 	game.World();
-	game.manager->OnCommand({ "bxt_tankfird_rot_ent" });
+	game.manager->OnCommand({ "bxt_ch_rot_ent" });
 	CHECK(game.manager->AnyLoaded());
 }
 
@@ -823,7 +909,7 @@ static void MeasureTime()
 	for (auto& entity : engine.entities)
 		entity.Set(Field::classname, "func_wall").Set(Field::targetname, "name");
 	game.manager->SetEnabled(true);
-	engine.cvars["bxt_tankfird_hud_entities"] = "1";
+	engine.cvars["bxt_hud_entities_range"] = "1";
 
 	constexpr int FRAMES = 300;
 	const auto start = std::chrono::steady_clock::now();
@@ -838,6 +924,7 @@ int main()
 {
 	TestManager();
 	TestRemembering();
+	TestConflicts();
 	TestSandbox();
 	TestApi();
 	TestMemory();

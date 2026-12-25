@@ -18,6 +18,17 @@ All of this is remembered after restarting the game, in `bxt_plugins/settings.js
 
 Plugins work with `sv_cheats 0`. Demos record which plugins were loaded. **Only use plugins from people you trust**, especially native ones, which can do anything on your computer.
 
+If two plugins use the same command or variable, only one of them can be loaded. The console then asks which one to disable, and you answer by typing `1` or `2`:
+
+```
+PLUGIN CONFLICT: first and second both use bxt_something, so only one of them can be loaded.
+Type a number to choose which plugin to disable:
+  1 - disable first (loaded now)
+  2 - disable second (not loaded now)
+```
+
+The question is repeated when a map loads and in `bxt_plugin_list`. `bxt_plugin_load` brings back a disabled plugin.
+
 Included here:
 
 - `speed-meter`: a small example to start from.
@@ -29,7 +40,7 @@ Included here:
 A plugin is a folder with `main.lua`, written in [Luau](https://luau.org). The name of the folder can have letters, digits, `-` and `_`. Edit the file, run `bxt_plugin_load <name>`, and the change is in the game.
 
 ```lua
-local enabled = bxt.cvar("enabled", "1")
+local enabled = bxt.cvar("bxt_my_plugin_enabled", "1")
 
 bxt.on("hud", function(hud)
 	if enabled:bool() then
@@ -39,7 +50,7 @@ bxt.on("hud", function(hud)
 end)
 ```
 
-Commands and variables get a prefix from the folder name. In the folder `speed-meter`, `enabled` becomes `bxt_speed_meter_enabled`.
+Commands and variables have the same name in the console as in the script, so features from other versions of Bunnymod XT can keep their names. A plugin can't use the names of the game's or Bunnymod XT's own commands and variables: it isn't loaded, and the console shows the name.
 
 If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't open files or start programs.
 

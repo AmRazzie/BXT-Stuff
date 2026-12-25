@@ -41,7 +41,6 @@ namespace Plugins
 	struct Info
 	{
 		std::string name; // Folder name.
-		std::string prefix; // What its variables and commands start with, for example bxt_speed_meter_.
 		std::filesystem::path folder;
 		std::filesystem::path entry;
 		Type type = Type::SCRIPT;
@@ -62,8 +61,6 @@ namespace Plugins
 		virtual bool OnEvent(Event event, const char* text, std::string& error) = 0;
 		virtual bool OnCommand(int handler, const std::vector<std::string>& args, std::string& error) = 0;
 
-		// For the variables and commands. Returns an empty string if the name isn't allowed.
-		std::string FullName(const std::string& name, bool command) const;
 		IEngine& Engine() const;
 
 		const Info info;
@@ -76,6 +73,7 @@ namespace Plugins
 		Manager& manager;
 	};
 
+	std::string Lower(std::string s);
 	bool ReadFile(const std::filesystem::path& path, std::string& contents);
 	// Pattern is hexadecimal bytes separated by spaces, with ?? for any byte. Returns 0 if it's not found.
 	// Returns false if the pattern is malformed.

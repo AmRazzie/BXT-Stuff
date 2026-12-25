@@ -101,8 +101,8 @@ typedef struct bxt_api
 	void (BXT_CALL *on)(bxt_plugin* plugin, bxt_event event, bxt_event_fn function, void* user);
 
 	/*
-	 * The names of commands and variables get a prefix from the folder name: "enabled" from the folder speed-meter
-	 * becomes bxt_speed_meter_enabled. These return 0 if the name isn't allowed or is taken.
+	 * The names are the same in the console. These return 0 if the name isn't allowed or is taken. If it's taken by
+	 * another plugin, this plugin is unloaded, and the player chooses which of the two to disable.
 	 */
 	int (BXT_CALL *command)(bxt_plugin* plugin, const char* name, bxt_command_fn function, void* user);
 	bxt_cvar* (BXT_CALL *cvar)(bxt_plugin* plugin, const char* name, const char* default_value);

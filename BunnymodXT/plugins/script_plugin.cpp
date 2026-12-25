@@ -166,14 +166,13 @@ namespace Plugins
 		static int AddCommand(lua_State* L)
 		{
 			auto& self = Self(L);
-			const auto name = self.FullName(CheckString(L, 1), true);
-			if (name.empty())
-				luaL_argerror(L, 1, "names can only have letters, digits and _");
+			const auto name = CheckString(L, 1);
 			luaL_checktype(L, 2, LUA_TFUNCTION);
 
 			const int handler = static_cast<int>(self.commands.size());
-			if (!self.manager.AddCommand(self, name, handler))
-				luaL_error(L, "couldn't add the command %s, there's already one with this name", name.c_str());
+			std::string error;
+			if (!self.manager.AddCommand(self, name, handler, error))
+				luaL_error(L, "%s", error.c_str());
 			self.commands.push_back(lua_ref(L, 2));
 			return 0;
 		}
@@ -181,9 +180,7 @@ namespace Plugins
 		static int AddCVar(lua_State* L)
 		{
 			auto& self = Self(L);
-			const auto name = self.FullName(CheckString(L, 1), false);
-			if (name.empty())
-				luaL_argerror(L, 1, "names can only have letters, digits and _");
+			const auto name = CheckString(L, 1);
 
 			std::string value;
 			if (lua_isboolean(L, 2))
@@ -191,9 +188,10 @@ namespace Plugins
 			else
 				value = luaL_optstring(L, 2, "");
 
-			const auto cvar = self.Engine().RegisterCVar(name, value);
+			std::string error;
+			const auto cvar = self.manager.AddCVar(self, name, value, error);
 			if (!cvar)
-				luaL_error(L, "couldn't add the variable %s, there's already one with this name", name.c_str());
+				luaL_error(L, "%s", error.c_str());
 
 			*static_cast<CVar**>(lua_newuserdatataggedwithmetatable(L, sizeof(CVar*), TAG_CVAR)) = cvar;
 			return 1;
@@ -246,8 +244,11 @@ namespace Plugins
 		static int GetCVar(lua_State* L)
 		{
 			std::string value;
-			if (!Engine(L).FindCVar(CheckString(L, 1), value))
-				return 0;
+			if (!Engine(L).FindCVar(CheckString(L, 1), value)) {
+				// Not zero values, because tonumber(bxt.getcvar(name)) would be an error.
+				lua_pushnil(L);
+				return 1;
+			}
 			lua_pushlstring(L, value.data(), value.size());
 			return 1;
 		}

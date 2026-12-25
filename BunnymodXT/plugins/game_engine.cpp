@@ -30,13 +30,6 @@ namespace Plugins
 		GameEngine* engine = nullptr;
 		Manager* manager = nullptr;
 
-		std::string Lower(std::string s)
-		{
-			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-				return static_cast<char>(std::tolower(c));
-			});
-			return s;
-		}
 
 		Vec3 ToVec3(const float v[3])
 		{
@@ -134,6 +127,14 @@ namespace Plugins
 			hw.ORIG_Cbuf_InsertText(line.c_str());
 	}
 
+	// BXT adds some of its variables only after the client or the server library is loaded.
+	static bool TakenByBXT(const std::string& name)
+	{
+		return std::any_of(CVars::allCVars.begin(), CVars::allCVars.end(), [&](const CVarWrapper* cvar) {
+			return cvar->GetPointer() && cvar->GetPointer()->name && Lower(cvar->GetPointer()->name) == Lower(name);
+		});
+	}
+
 	CVar* GameEngine::RegisterCVar(const std::string& name, const std::string& default_value)
 	{
 		auto& hw = HwDLL::GetInstance();
@@ -141,7 +142,7 @@ namespace Plugins
 		if (it != cvars.end())
 			return reinterpret_cast<CVar*>(it->second);
 
-		if (!hw.ORIG_Cvar_FindVar || !hw.ORIG_Cvar_RegisterVariable || hw.FindCVar(name.c_str()))
+		if (!hw.ORIG_Cvar_FindVar || !hw.ORIG_Cvar_RegisterVariable || TakenByBXT(name) || hw.FindCVar(name.c_str()))
 			return nullptr;
 		if (hw.ORIG_Cmd_FindCmd && hw.ORIG_Cmd_FindCmd(name.c_str()))
 			return nullptr;
@@ -189,7 +190,7 @@ namespace Plugins
 		auto& hw = HwDLL::GetInstance();
 		if (!hw.ORIG_Cmd_AddMallocCommand)
 			return false;
-		if (hw.FindCVar(name.c_str()) || (hw.ORIG_Cmd_FindCmd && hw.ORIG_Cmd_FindCmd(name.c_str())))
+		if (TakenByBXT(name) || hw.FindCVar(name.c_str()) || (hw.ORIG_Cmd_FindCmd && hw.ORIG_Cmd_FindCmd(name.c_str())))
 			return false;
 
 		// The engine keeps the pointer to the name.

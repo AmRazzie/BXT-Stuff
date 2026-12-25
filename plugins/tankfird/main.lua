@@ -1,30 +1,29 @@
 -- The features which Tankfird added to Bunnymod XT, as a plugin.
 -- Original: https://github.com/Tankfird/BunnymodXT/tree/testing
 --
--- The names below get bxt_tankfird_ in front, so hud_physents is bxt_tankfird_hud_physents in the console.
--- See README.md for what they are called in the original.
+-- The commands and variables have the same names as in the original, except for bxt_hud_entities_range.
 
 local MOVETYPE_PUSH = 7
 local SOLID_NOT = 0
 
-local hud_entities = bxt.cvar("hud_entities", "0")
-local hud_entities_min = bxt.cvar("hud_entities_min", "0")
-local hud_entities_max = bxt.cvar("hud_entities_max", "900")
-local hud_entities_offset = bxt.cvar("hud_entities_offset", "")
-local hud_entities_anchor = bxt.cvar("hud_entities_anchor", "0 0")
+-- Bunnymod XT already has a list of all entities, bxt_hud_entities. This one only shows a range of them, at the same
+-- position, which is set with bxt_hud_entities_offset and bxt_hud_entities_anchor.
+local hud_entities_range = bxt.cvar("bxt_hud_entities_range", "0")
+local hud_entities_min = bxt.cvar("bxt_hud_entities_min", "0")
+local hud_entities_max = bxt.cvar("bxt_hud_entities_max", "900")
 
-local hud_entities_avel = bxt.cvar("hud_entities_avel", "0")
-local hud_entities_avel_offset = bxt.cvar("hud_entities_avel_offset", "")
-local hud_entities_avel_anchor = bxt.cvar("hud_entities_avel_anchor", "0 0")
+local hud_entities_avel = bxt.cvar("bxt_hud_entities_avel", "0")
+local hud_entities_avel_offset = bxt.cvar("bxt_hud_entities_avel_offset", "")
+local hud_entities_avel_anchor = bxt.cvar("bxt_hud_entities_avel_anchor", "0 0")
 
-local hud_physents = bxt.cvar("hud_physents", "0")
+local hud_physents = bxt.cvar("bxt_hud_physents", "0")
 
-local hud_rotate_trace = bxt.cvar("hud_rotate_trace", "0")
-local hud_rotate_trace_offset = bxt.cvar("hud_rotate_trace_offset", "")
-local hud_rotate_trace_anchor = bxt.cvar("hud_rotate_trace_anchor", "0 0")
-local show_rotate_trace = bxt.cvar("show_rotate_trace", "0")
+local hud_rotate_trace = bxt.cvar("bxt_hud_rotate_trace", "0")
+local hud_rotate_trace_offset = bxt.cvar("bxt_hud_rotate_trace_offset", "")
+local hud_rotate_trace_anchor = bxt.cvar("bxt_hud_rotate_trace_anchor", "0 0")
+local show_rotate_trace = bxt.cvar("bxt_show_rotate_trace", "0")
 
-local set_groundentity = bxt.cvar("set_groundentity", "0")
+local set_groundentity = bxt.cvar("bxt_ch_set_groundentity", "0")
 
 -- The rotating entity for the push trace.
 local rot = {
@@ -37,7 +36,7 @@ local save_trace = false
 local saved_trace = nil
 
 local function place(hud, offset, anchor)
-	return hud:place(2, hud.line_height * 3 + 2, offset:string(), anchor:string())
+	return hud:place(2, hud.line_height * 3 + 2, offset, anchor)
 end
 
 local function format_vector(v)
@@ -60,7 +59,7 @@ local function draw_entities(hud)
 		lines[i] = describe(entity)
 	end
 
-	local x, y = place(hud, hud_entities_offset, hud_entities_anchor)
+	local x, y = place(hud, bxt.getcvar("bxt_hud_entities_offset") or "", bxt.getcvar("bxt_hud_entities_anchor") or "0 0")
 	hud:list(x, y, lines)
 end
 
@@ -78,7 +77,7 @@ local function draw_rotating_entities(hud)
 		lines[i] = line
 	end
 
-	local x, y = place(hud, hud_entities_avel_offset, hud_entities_avel_anchor)
+	local x, y = place(hud, hud_entities_avel_offset:string(), hud_entities_avel_anchor:string())
 	hud:list(x, y, lines)
 end
 
@@ -114,7 +113,7 @@ local function draw_physents(hud)
 		table.insert(lines, line)
 	end
 
-	local x, y = place(hud, hud_entities_offset, hud_entities_anchor)
+	local x, y = place(hud, bxt.getcvar("bxt_hud_entities_offset") or "", bxt.getcvar("bxt_hud_entities_anchor") or "0 0")
 	hud:list(x, y, lines)
 end
 
@@ -175,7 +174,7 @@ local function trace_rotation()
 end
 
 local function draw_rotate_trace_info(hud)
-	local x, y = place(hud, hud_rotate_trace_offset, hud_rotate_trace_anchor)
+	local x, y = place(hud, hud_rotate_trace_offset:string(), hud_rotate_trace_anchor:string())
 
 	local trace = trace_rotation()
 	if not trace then
@@ -253,28 +252,28 @@ local function vector_command(name, key)
 	bxt.command(name, function(...)
 		local x, y, z = tonumber((...)), tonumber((select(2, ...))), tonumber((select(3, ...)))
 		if not (x and y and z) then
-			bxt.print(`Usage: bxt_tankfird_{name} <x> <y> <z>`)
+			bxt.print(`Usage: {name} <x> <y> <z>`)
 			return
 		end
 		rot[key] = vector.create(x, y, z)
 	end)
 end
 
-vector_command("rot_pos", "pos")
-vector_command("rot_ang", "ang")
-vector_command("rot_avel", "avel")
+vector_command("bxt_ch_rot_pos", "pos")
+vector_command("bxt_ch_rot_ang", "ang")
+vector_command("bxt_ch_rot_avel", "avel")
 
-bxt.command("rot_ft", function(value)
+bxt.command("bxt_ch_rot_ft", function(value)
 	local frametime = tonumber(value)
 	if not frametime then
-		bxt.print("Usage: bxt_tankfird_rot_ft <frametime>")
+		bxt.print("Usage: bxt_ch_rot_ft <frametime>")
 		return
 	end
 	-- Longer or shorter frames aren't possible in the game.
 	rot.frametime = math.clamp(frametime, 0.001, 0.25)
 end)
 
-bxt.command("rot_ent", function()
+bxt.command("bxt_ch_rot_ent", function()
 	local origin, angles = bxt.view()
 	local tr = bxt.trace(origin, origin + bxt.angle_vectors(angles) * 8192)
 	if not tr or not tr.entity then
@@ -288,12 +287,12 @@ bxt.command("rot_ent", function()
 	print_rotation()
 end)
 
-bxt.command("rot_trace", function()
+bxt.command("bxt_ch_rot_trace", function()
 	save_trace = true
 end)
 
 bxt.on("hud", function(hud)
-	if hud_entities:bool() then
+	if hud_entities_range:bool() then
 		draw_entities(hud)
 	end
 	if hud_entities_avel:bool() then

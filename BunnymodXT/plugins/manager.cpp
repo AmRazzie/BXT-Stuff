@@ -28,14 +28,6 @@ namespace Plugins
 		constexpr char THIS_SYSTEM[] = "Linux";
 		#endif
 
-		std::string Lower(std::string s)
-		{
-			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-				return static_cast<char>(std::tolower(c));
-			});
-			return s;
-		}
-
 		bool Exists(const fs::path& path)
 		{
 			std::error_code ec;
@@ -63,16 +55,12 @@ namespace Plugins
 		info.folder = folder;
 		info.name = folder.filename().u8string();
 
-		info.prefix = "bxt_";
 		for (const unsigned char c : info.name) {
 			if (c >= 0x80 || (!std::isalnum(c) && c != '_' && c != '-')) {
 				info.error = "the folder name can only have letters, digits, - and _";
 				return info;
 			}
-			info.prefix += c == '-' ? '_' : static_cast<char>(std::tolower(c));
 		}
-		info.prefix += '_';
-
 		const bool script = Exists(folder / SCRIPT_NAME);
 		const bool library = Exists(folder / LIBRARY_NAME);
 		if (script && library) {
@@ -140,8 +128,8 @@ namespace Plugins
 
 		for (size_t i = 1; i < found.size(); ++i)
 			for (size_t j = 0; j < i; ++j)
-				if (found[i].error.empty() && found[j].error.empty() && found[i].prefix == found[j].prefix)
-					found[i].error = "its name is too similar to " + found[j].name;
+				if (found[i].error.empty() && found[j].error.empty() && Lower(found[i].name) == Lower(found[j].name))
+					found[i].error = "its name only differs in upper and lower case from " + found[j].name;
 
 		return found;
 	}
@@ -210,6 +198,7 @@ namespace Plugins
 
 		if (!enable) {
 			UnloadAll();
+			conflicts.clear();
 			SaveSettings(false);
 			Print("Plugins are off.");
 			return;
@@ -237,6 +226,8 @@ namespace Plugins
 			if (!unloaded.count(Lower(info.name)))
 				Load(info);
 
+		ResolveConflicts();
+
 		if (found.empty())
 			Print("Plugins are on, but there are none in " + folder.u8string());
 	}
@@ -260,7 +251,10 @@ namespace Plugins
 			if (Lower(info.name) == Lower(name)) {
 				if (depth == 0 && unloaded.erase(Lower(name)))
 					SaveSettings(true);
-				return Load(info);
+				const bool loaded = Load(info);
+				if (depth == 0)
+					ResolveConflicts();
+				return loaded;
 			}
 
 		Print("There's no plugin " + name + " in " + folder.u8string());
@@ -293,7 +287,8 @@ namespace Plugins
 
 		std::string error;
 		++depth;
-		const bool loaded = added.plugin->Load(error);
+		new_conflict.reset();
+		const bool loaded = added.plugin->Load(error) && !new_conflict;
 		--depth;
 
 		if (!loaded) {
@@ -320,9 +315,14 @@ namespace Plugins
 			--depth;
 		}
 
+		new_conflict.reset();
+
 		for (auto& command : commands)
 			if (command.second.plugin == entry.plugin.get())
 				command.second.plugin = nullptr;
+		for (auto& name : names)
+			if (name.second == entry.plugin.get())
+				name.second = nullptr;
 
 		const Loaded loaded{ entry.plugin->info.name, entry.plugin->info.version, entry.plugin->hash };
 		entry.plugin.reset();
@@ -338,11 +338,15 @@ namespace Plugins
 		});
 		const bool removed = Remove(name);
 
+		if (depth > 0)
+			return false;
+
 		// A plugin with an error isn't loaded, but this keeps it from being tried again.
-		if (depth > 0 || !exists || !unloaded.insert(Lower(name)).second)
-			return removed;
-		SaveSettings(enabled || (!restored && enable_at_start));
-		return true;
+		const bool remember = exists && unloaded.insert(Lower(name)).second;
+		if (remember)
+			SaveSettings(enabled || (!restored && enable_at_start));
+		ResolveConflicts();
+		return removed || remember;
 	}
 
 	bool Manager::Remove(const std::string& name)
@@ -373,6 +377,13 @@ namespace Plugins
 	void Manager::Fail(Entry& entry, const std::string& error)
 	{
 		entry.failed = true;
+		if (new_conflict) {
+			// The player is asked about it later, when all plugins are loaded.
+			errors[new_conflict->plugin] = "it uses " + new_conflict->name + " like " + new_conflict->other;
+			conflicts.push_back(*new_conflict);
+			new_conflict.reset();
+			return;
+		}
 		errors[entry.plugin->info.name] = error;
 		Print("Plugin " + entry.plugin->info.name + " was turned off because of an error: " + error);
 	}
@@ -387,6 +398,14 @@ namespace Plugins
 				UnloadEntry(*entries[i]);
 				entries.erase(entries.begin() + i);
 			}
+	}
+
+	void Manager::SweepAndResolve()
+	{
+		if (depth > 0)
+			return;
+		Sweep();
+		ResolveConflicts();
 	}
 
 	void Manager::Dispatch(Event event, const char* text)
@@ -409,7 +428,7 @@ namespace Plugins
 			}
 
 			std::string error;
-			if (!entry->plugin->OnEvent(event, text, error)) {
+			if (!entry->plugin->OnEvent(event, text, error) || new_conflict) {
 				Fail(*entry, error);
 				failed = true;
 			}
@@ -417,20 +436,115 @@ namespace Plugins
 		--depth;
 
 		if (failed)
-			Sweep();
+			SweepAndResolve();
+		else if (event == Event::MAP && depth == 0)
+			PrintConflict(); // It's easy to miss among everything that is printed when the game starts.
 	}
 
-	bool Manager::AddCommand(Plugin& plugin, const std::string& full_name, int handler)
+	bool Manager::Claim(Plugin& plugin, const std::string& name, std::string& error)
 	{
-		auto it = commands.find(full_name);
-		if (it == commands.end()) {
-			if (!engine.RegisterCommand(full_name))
-				return false;
-			it = commands.emplace(full_name, Command()).first;
+		const bool sign = name[0] == '+' || name[0] == '-';
+		const auto rest = name.substr(sign ? 1 : 0);
+		// Names starting with a digit would mix up with the choices in Choose().
+		if (rest.empty() || rest.size() > 64 || std::isdigit(static_cast<unsigned char>(rest[0]))
+			|| !std::all_of(rest.begin(), rest.end(), [](unsigned char c) { return c < 0x80 && (std::isalnum(c) || c == '_'); })) {
+			error = "names can only have letters, digits and _, and can't start with a digit";
+			return false;
 		}
 
-		it->second = { &plugin, handler };
+		auto& owner = names[Lower(name)];
+		if (owner && owner != &plugin) {
+			error = name + " is also used by the plugin " + owner->info.name;
+			if (!new_conflict)
+				new_conflict = std::make_unique<Conflict>(Conflict{ plugin.info.name, owner->info.name, name });
+			return false;
+		}
+		owner = &plugin;
 		return true;
+	}
+
+	bool Manager::AddCommand(Plugin& plugin, const std::string& name, int handler, std::string& error)
+	{
+		if (!Claim(plugin, name, error))
+			return false;
+
+		const auto key = Lower(name);
+		if (!commands.count(key) && !engine.RegisterCommand(name)) {
+			names.erase(key);
+			error = "couldn't add the command " + name + ", the game or Bunnymod XT already uses this name";
+			return false;
+		}
+		commands[key] = { &plugin, handler };
+		return true;
+	}
+
+	CVar* Manager::AddCVar(Plugin& plugin, const std::string& name, const std::string& default_value, std::string& error)
+	{
+		if (name[0] == '+' || name[0] == '-') {
+			error = "names of variables can't start with + or -";
+			return nullptr;
+		}
+		if (!Claim(plugin, name, error))
+			return nullptr;
+
+		const auto key = Lower(name);
+		const auto cvar = commands.count(key) ? nullptr : engine.RegisterCVar(name, default_value);
+		if (!cvar) {
+			if (!commands.count(key) || !commands[key].plugin)
+				names.erase(key);
+			error = "couldn't add the variable " + name + ", the game or Bunnymod XT already uses this name";
+		}
+		return cvar;
+	}
+
+	void Manager::ResolveConflicts()
+	{
+		const auto pending = std::move(conflicts);
+		conflicts.clear();
+		for (const auto& conflict : pending) {
+			if (Find(conflict.plugin) || unloaded.count(Lower(conflict.plugin)))
+				continue;
+			if (Find(conflict.other)) {
+				conflicts.push_back(conflict);
+				continue;
+			}
+			for (const auto& info : Scan())
+				if (info.name == conflict.plugin)
+					Load(info);
+		}
+		PrintConflict();
+	}
+
+	void Manager::PrintConflict()
+	{
+		if (conflicts.empty())
+			return;
+
+		if (!choices_registered) {
+			engine.RegisterCommand("1");
+			engine.RegisterCommand("2");
+			choices_registered = true;
+		}
+
+		const auto& conflict = conflicts.front();
+		Print("");
+		Print("PLUGIN CONFLICT: " + conflict.other + " and " + conflict.plugin + " both use " + conflict.name
+			+ ", so only one of them can be loaded.");
+		Print("Type a number to choose which plugin to disable:");
+		Print("  1 - disable " + conflict.other + " (loaded now)");
+		Print("  2 - disable " + conflict.plugin + " (not loaded now)");
+	}
+
+	void Manager::Choose(int number)
+	{
+		if (conflicts.empty()) {
+			Print("There are no plugin conflicts to choose from.");
+			return;
+		}
+
+		const auto name = number == 1 ? conflicts.front().other : conflicts.front().plugin;
+		Print("Disabled plugin " + name + ". You can load it again with bxt_plugin_load " + name + ".");
+		Unload(name);
 	}
 
 	void Manager::OnCommand(const std::vector<std::string>& args)
@@ -438,10 +552,14 @@ namespace Plugins
 		if (args.empty())
 			return;
 
+		if (args[0] == "1" || args[0] == "2") {
+			if (depth == 0)
+				Choose(args[0] == "1" ? 1 : 2);
+			return;
+		}
+
 		// The engine ignores the case of commands.
-		const auto it = std::find_if(commands.begin(), commands.end(), [name = Lower(args[0])](const auto& command) {
-			return Lower(command.first) == name;
-		});
+		const auto it = commands.find(Lower(args[0]));
 		if (it == commands.end())
 			return;
 
@@ -459,9 +577,9 @@ namespace Plugins
 			++depth;
 			const bool ok = entry->plugin->OnCommand(command.handler, { args.begin() + 1, args.end() }, error);
 			--depth;
-			if (!ok) {
+			if (!ok || new_conflict) {
 				Fail(*entry, error);
-				Sweep();
+				SweepAndResolve();
 			}
 			return;
 		}
@@ -476,6 +594,9 @@ namespace Plugins
 		errors.clear();
 		UnloadAll();
 		commands.clear();
+		names.clear();
+		conflicts.clear();
+		choices_registered = false;
 	}
 
 	std::vector<Manager::Loaded> Manager::GetLoaded() const
@@ -503,12 +624,12 @@ namespace Plugins
 			const auto error = errors.find(info.name);
 			if (Find(info.name))
 				line += "loaded";
+			else if (unloaded.count(Lower(info.name)))
+				line += "unloaded, load it with bxt_plugin_load " + info.name;
 			else if (!info.error.empty())
 				line += "can't be loaded, " + info.error;
 			else if (error != errors.end())
 				line += "error, " + error->second;
-			else if (unloaded.count(Lower(info.name)))
-				line += "unloaded, load it with bxt_plugin_load " + info.name;
 			else
 				line += "not loaded";
 
@@ -518,5 +639,6 @@ namespace Plugins
 		}
 		if (found.empty())
 			Print("There are no plugins in the folder.");
+		PrintConflict();
 	}
 }

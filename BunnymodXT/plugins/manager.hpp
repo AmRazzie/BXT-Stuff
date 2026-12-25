@@ -44,7 +44,11 @@ namespace Plugins
 		void OnEngineUnload();
 
 		// Used by the plugins.
-		bool AddCommand(Plugin& plugin, const std::string& full_name, int handler);
+		// Names of commands and variables belong to one loaded plugin at a time. If another plugin wants one, it isn't
+		// loaded, and the player chooses which of the two to disable. These return false or null with the reason in
+		// error.
+		bool AddCommand(Plugin& plugin, const std::string& name, int handler, std::string& error);
+		CVar* AddCVar(Plugin& plugin, const std::string& name, const std::string& default_value, std::string& error);
 		IEngine& Engine() const { return engine; }
 
 		struct Loaded
@@ -70,6 +74,12 @@ namespace Plugins
 			Plugin* plugin = nullptr; // Null after the plugin is unloaded.
 			int handler = 0;
 		};
+		struct Conflict
+		{
+			std::string plugin; // The one that couldn't be loaded.
+			std::string other; // The loaded one.
+			std::string name; // What both of them use.
+		};
 
 		std::vector<Info> Scan() const;
 		Info ReadInfo(const std::filesystem::path& folder) const;
@@ -79,8 +89,14 @@ namespace Plugins
 		bool Remove(const std::string& name);
 		void UnloadEntry(Entry& entry);
 		void Fail(Entry& entry, const std::string& error);
+		bool Claim(Plugin& plugin, const std::string& name, std::string& error);
+		// Loads the plugins that were waiting for a plugin which isn't loaded anymore, and asks about the rest.
+		void ResolveConflicts();
+		void PrintConflict();
+		void Choose(int number);
 		// Unloads the failed plugins once none of their code is running.
 		void Sweep();
+		void SweepAndResolve();
 		Entry* Find(const std::string& name);
 		void UnloadAll();
 		void Print(const std::string& text);
@@ -95,7 +111,11 @@ namespace Plugins
 		std::set<std::string> unloaded; // Lowercase names of the plugins that the player has unloaded.
 		int depth = 0; // How many calls into plugins are running.
 		std::vector<std::unique_ptr<Entry>> entries;
-		std::unordered_map<std::string, Command> commands;
+		std::unordered_map<std::string, Command> commands; // By lowercase name.
+		std::unordered_map<std::string, Plugin*> names; // Lowercase names of the commands and variables in use.
+		std::unique_ptr<Conflict> new_conflict; // From the plugin that is running now.
+		std::vector<Conflict> conflicts; // The player is asked about the first one.
+		bool choices_registered = false;
 		std::map<std::string, std::string> errors; // By plugin name, for the list.
 	};
 }

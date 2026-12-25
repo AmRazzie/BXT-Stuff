@@ -35,27 +35,20 @@ namespace Plugins
 		return manager.Engine();
 	}
 
-	std::string Plugin::FullName(const std::string& name, bool command) const
-	{
-		// Commands that are held down, like +hook and -hook, keep the sign in front.
-		const bool held = command && (name[0] == '+' || name[0] == '-');
-		const auto rest = name.substr(held ? 1 : 0);
-
-		if (rest.empty() || rest.size() > 64)
-			return std::string();
-		for (const unsigned char c : rest)
-			if (c >= 0x80 || (!std::isalnum(c) && c != '_'))
-				return std::string();
-
-		return (held ? name.substr(0, 1) : std::string()) + info.prefix + rest;
-	}
-
 	void Plugin::AddToHash(const std::string& contents)
 	{
 		for (const unsigned char c : contents) {
 			hash ^= c;
 			hash *= 0x100000001B3;
 		}
+	}
+
+	std::string Lower(std::string s)
+	{
+		std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+			return static_cast<char>(std::tolower(c));
+		});
+		return s;
 	}
 
 	bool ReadFile(const std::filesystem::path& path, std::string& contents)

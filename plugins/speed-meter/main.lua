@@ -1,15 +1,12 @@
 -- Shows the current and the best horizontal speed. A small example to start your own plugin from.
---
--- The folder is called speed-meter, so the names below get bxt_speed_meter_ in front:
--- bxt_speed_meter_enabled, bxt_speed_meter_offset, bxt_speed_meter_anchor and bxt_speed_meter_reset.
 
-local enabled = bxt.cvar("enabled", "1")
-local offset = bxt.cvar("offset", "")
-local anchor = bxt.cvar("anchor", "0 0.5")
+local enabled = bxt.cvar("bxt_speed_meter_enabled", "1")
+local offset = bxt.cvar("bxt_speed_meter_offset", "")
+local anchor = bxt.cvar("bxt_speed_meter_anchor", "0 0.5")
 
 local best = 0
 
-bxt.command("reset", function()
+bxt.command("bxt_speed_meter_reset", function()
 	best = 0
 	bxt.print("The best speed was reset.")
 end)
