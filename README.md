@@ -11,6 +11,38 @@ Bunnymod XT provides state-of-the-art speedrunning and TASing features and utili
 <!-- [Plugins] Added start: this section. -->
 ## Plugins
 This fork can load plugins from the `bxt_plugins` folder next to the Bunnymod XT library. See [plugins/README.md](plugins/README.md) for how to use and write them.
+
+### What's different from the original
+
+In the code, `[Plugins] Added start` and `[Plugins] Added end` are around everything that was added, and `[Plugins] Changed start` and `[Plugins] Changed end` are around the changed lines, together with the original line.
+
+Files with changed lines:
+
+| File | Changed | Added |
+| --- | --- | --- |
+| `BunnymodXT/runtime_data.hpp` | `PluginStatus` at the end of the types of data in demos | The name, version and hash of a plugin in a demo |
+| `CMakeLists.txt` | Links with Luau, and with `dl` on Linux | Builds Luau, the plugin system and its tests |
+
+Original files where code was only added:
+
+| File | Added |
+| --- | --- |
+| `.gitmodules` | The Luau submodule |
+| `BunnymodXT/hud_custom.cpp`, `BunnymodXT/hud_custom.hpp` | Tells plugins when the timer starts, stops and resets, and lets them draw text and read the player's info |
+| `BunnymodXT/modules/ClientDLL.cpp` | Runs plugins every frame, and when drawing the HUD and the world |
+| `BunnymodXT/modules/HwDLL.cpp`, `BunnymodXT/modules/HwDLL.hpp` | The plugin commands, turning plugins on at the start and unloading them at the end, telling them when a map loads, and recording them in demos |
+| `BunnymodXT/modules/ServerDLL.cpp`, `BunnymodXT/modules/ServerDLL.hpp` | Tells plugins when the player is stuck |
+| `BunnymodXT/runtime_data.cpp` | Writes plugins to demos and reads them |
+| `README.md` | This section |
+
+New files and folders:
+
+| Path | What it is |
+| --- | --- |
+| `BunnymodXT/plugins/` | The plugin system |
+| `plugins/` | The included plugins, and how to use and write plugins |
+| `tests/plugins/` | Tests for the plugin system |
+| `luau/` | [Luau](https://github.com/luau-lang/luau), the language for script plugins, as a submodule without changes |
 <!-- [Plugins] Added end. -->
 
 ## Why?
