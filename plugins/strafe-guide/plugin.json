@@ -1,0 +1,5 @@
+{
+	"version": "0.1",
+	"description": "Shows whether you strafe too slow or too fast, the timing of your jumps, and the frames on ground (FOG).",
+	"api": 1
+}

@@ -34,6 +34,7 @@ Included here:
 - `speed-meter`: a small example to start from.
 - `tankfird`: the features from Tankfird's version of Bunnymod XT.
 - `hlinspect`: shows monster schedules, routes, sounds, scripted sequences and nodes. A port of HLInspect, under the GNU GPL version 3.
+- `strafe-guide`: shows whether you strafe too slow or too fast, and the timing of your jumps.
 - `native-example`: the speed meter as a native plugin, which has to be compiled first.
 
 ## Writing a script

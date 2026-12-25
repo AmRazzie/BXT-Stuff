@@ -123,7 +123,8 @@ struct FakeEngine : IEngine
 	bool RegisterCommand(const std::string& name) override { return commands.insert(name).second; }
 
 	int BuildNumber() override { return 6153; }
-	float Time() override { return 12.5f; }
+	float time = 12.5f;
+	float Time() override { return time; }
 	std::string MapName() override { return "c1a0"; }
 	double TimerSeconds(bool& running) override { running = true; return 61.5; }
 	PlayerInfo Player() override { return player; }
@@ -883,6 +884,301 @@ static void TestTankfird()
 	CHECK(game.manager->AnyLoaded());
 }
 
+// Moves the fake player like pm_shared.c of the game does, on a flat floor at 0.
+struct FakePlayerMove
+{
+	static constexpr int JUMP = 2, DUCK = 4, FORWARD = 8, LEFT = 512, RIGHT = 1024;
+
+	Game& game;
+	double dt = 0.01;
+	double x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0;
+	bool on_ground = true;
+	bool ducking = false;
+	int old_buttons = 0;
+
+	double Speed() const { return std::hypot(vx, vy); }
+
+	void Accelerate(double yaw, double wish_speed, double cap)
+	{
+		const double add = cap - (vx * std::cos(yaw) + vy * std::sin(yaw));
+		if (add <= 0)
+			return;
+		const double accel = std::min(10 * wish_speed * dt, add);
+		vx += accel * std::cos(yaw);
+		vy += accel * std::sin(yaw);
+	}
+
+	void Move(int buttons, double yaw)
+	{
+		vz -= 400 * dt;
+		if ((buttons & JUMP) && !(old_buttons & JUMP) && on_ground) {
+			on_ground = false;
+			vz = std::sqrt(2 * 800 * 45.0) - 400 * dt;
+		}
+		if (on_ground) {
+			vz = 0;
+			const double speed = Speed();
+			if (speed > 0) {
+				const double scale = std::max(speed - std::max(speed, 100.0) * 4 * dt, 0.0) / speed;
+				vx *= scale;
+				vy *= scale;
+			}
+		}
+
+		const int forward = buttons & FORWARD ? 1 : 0;
+		const int side = (buttons & RIGHT ? 1 : 0) - (buttons & LEFT ? 1 : 0);
+		if (forward || side) {
+			const double wish_speed = 320 * (ducking ? 0.333 : 1);
+			Accelerate(yaw + std::atan2(-side, forward), wish_speed, on_ground ? wish_speed : std::min(wish_speed, 30.0));
+		}
+
+		x += vx * dt;
+		y += vy * dt;
+		z += vz * dt;
+		if (!on_ground) {
+			vz -= 400 * dt;
+			if (z <= 0 && vz <= 0) {
+				z = vz = 0;
+				on_ground = true;
+			}
+		}
+		old_buttons = buttons;
+		game.engine.time += static_cast<float>(dt);
+		Publish(buttons, yaw);
+	}
+
+	void Publish(int buttons, double yaw)
+	{
+		game.engine.entities.resize(2);
+		game.engine.entities[1]
+			.Set(Field::movetype, 3).Set(Field::waterlevel, 0.0).Set(Field::health, 100.0).Set(Field::friction, 1)
+			.Set(Field::maxspeed, 0.0).Set(Field::button, buttons)
+			.Set(Field::flags, (on_ground ? 512 : 0) | (ducking ? 16384 : 0))
+			.Set(Field::origin, Vec3{ float(x), float(y), float(z) })
+			.Set(Field::velocity, Vec3{ float(vx), float(vy), float(vz) })
+			.Set(Field::v_angle, Vec3{ 0, float(yaw * 180 / 3.14159265358979), 0 });
+		game.manager->Dispatch(Event::FRAME);
+	}
+
+	// Strafes to the left with the keys, off the best angle by this many degrees. Returns the gained speed.
+	double Strafe(int count, double degrees, int side = LEFT)
+	{
+		const double before = Speed();
+		for (int i = 0; i < count; ++i) {
+			const double accel = 10 * 320 * (ducking ? 0.333 : 1) * dt;
+			const double best = std::acos(std::max(0.0, std::min(1.0, (30 - accel) / Speed())));
+			const double sign = side == LEFT ? 1 : -1;
+			// The keys point 90 degrees to the side of the view.
+			const double yaw = std::atan2(vy, vx) + sign * (best + degrees * 3.14159265358979 / 180 - 3.14159265358979 / 2);
+			Move(side, yaw);
+		}
+		return Speed() - before;
+	}
+
+	// Falls to the ground, and presses jump this many frames after the first ground frame. Negative is too early.
+	// With hold, the button is held from the press on. Returns whether the player is in the air.
+	bool LandAndJump(int offset, bool hold, int second_press = 1000)
+	{
+		on_ground = false;
+		x = y = 0;
+		vx = 400;
+		vy = 0;
+		// Find the landing with a copy which the plugin doesn't see.
+		z = 40;
+		vz = 0;
+		int landing = 0;
+		for (double h = z, v = vz; ; ++landing) {
+			v -= 400 * dt;
+			h += v * dt;
+			v -= 400 * dt;
+			if (h <= 0)
+				break;
+		}
+		Publish(0, 0);
+		for (int i = 0; i <= landing + 1 + std::max(offset, second_press == 1000 ? 0 : second_press) + 5; ++i) {
+			const int press = landing + 1 + offset;
+			const bool jump = i == press || (hold && i > press) || i == landing + 1 + second_press;
+			Move(jump ? JUMP : 0, 0);
+		}
+		return !on_ground;
+	}
+};
+
+static void TestStrafeGuide()
+{
+	Game game;
+	auto& engine = game.engine;
+	game.Copy("strafe-guide");
+	game.manager->SetEnabled(true);
+	CHECK(engine.Has("Loaded plugin strafe-guide"));
+	game.Hud();
+	CHECK(engine.texts.empty());
+
+	const auto drew = [&](const std::string& start) {
+		game.Hud();
+		return std::any_of(engine.texts.begin(), engine.texts.end(), [&](const auto& t) {
+			return t.text.compare(0, start.size(), start) == 0;
+		});
+	};
+	const auto mark = [&] {
+		game.Hud();
+		for (const auto& t : engine.texts)
+			if (t.text == "o")
+				return t.x;
+		return -1;
+	};
+
+	FakePlayerMove player{ game };
+	const auto start = [&](double speed) {
+		player.on_ground = false;
+		player.z = 100000; // Doesn't land.
+		player.vz = 0;
+		player.vx = speed;
+		player.vy = 0;
+	};
+
+	// Different frame rates, speeds, sides and ducking have different best angles.
+	for (const double dt : { 0.01, 0.004, 0.001 })
+		for (const double speed : { 320.0, 600.0, 1500.0 })
+			for (const int side : { FakePlayerMove::LEFT, FakePlayerMove::RIGHT })
+				for (const bool ducking : { false, true }) {
+					game.manager->Load("strafe-guide");
+					player.dt = dt;
+					player.ducking = ducking;
+					const int count = static_cast<int>(0.5 / dt);
+
+					start(speed);
+					const double best = player.Strafe(count, 0, side);
+					CHECK(best > 0);
+					CHECK(drew("Good 100%") || drew("Good 99%"));
+					CHECK(std::abs(mark() - 318) <= 1);
+
+					start(speed);
+					CHECK(player.Strafe(count, -6, side) < best);
+					CHECK(drew("Too slow"));
+					CHECK(mark() < 310);
+
+					start(speed);
+					CHECK(player.Strafe(count, 6, side) < best);
+					CHECK(drew("Too fast"));
+					CHECK(mark() > 326);
+				}
+
+	// The percentage is the part of the possible speed which the player really gained.
+	{
+		game.manager->Load("strafe-guide");
+		player.dt = 0.01;
+		player.ducking = false;
+		start(600);
+		const double gained = player.Strafe(60, -1);
+		start(600);
+		const double part = gained / player.Strafe(60, 0);
+		start(600);
+		player.Strafe(60, -1);
+		game.Hud();
+		int percent = -1;
+		for (const auto& t : engine.texts)
+			if (const auto space = t.text.find(' '); t.text.back() == '%')
+				percent = std::atoi(t.text.c_str() + space);
+		CHECK(Near(percent, part * 100, 2));
+	}
+
+	// No strafe without the keys, and the text goes away.
+	for (int i = 0; i < 60; ++i)
+		player.Move(0, 0);
+	game.Hud();
+	CHECK(engine.texts.empty());
+	start(400);
+	for (int i = 0; i < 60; ++i)
+		player.Move(FakePlayerMove::FORWARD, 0);
+	game.Hud();
+	CHECK(engine.texts.empty());
+
+	// Jumps.
+	player.LandAndJump(0, false);
+	CHECK(drew("1 FOG") && drew("Perfect"));
+	CHECK(Near(player.Speed(), 400)); // 1 FOG has no friction.
+	player.LandAndJump(1, false);
+	CHECK(drew("2 FOG") && drew("Too late by 1 frame"));
+	CHECK(player.Speed() < 400);
+	player.LandAndJump(4, true);
+	CHECK(drew("5 FOG") && drew("Too late by 4 frames"));
+	// The closer press is shown.
+	player.LandAndJump(-2, false, 3);
+	CHECK(drew("4 FOG") && drew("Too early by 2 frames"));
+	player.LandAndJump(-5, false, 2);
+	CHECK(drew("3 FOG") && drew("Too late by 2 frames"));
+	// An early press doesn't matter if the jump was perfect.
+	player.LandAndJump(-3, false, 0);
+	CHECK(drew("1 FOG") && drew("Perfect"));
+	// Held from before the landing, so there's no jump.
+	CHECK(!player.LandAndJump(-1, true));
+	for (int i = 0; i < 60; ++i)
+		player.Move(FakePlayerMove::JUMP, 0);
+	CHECK(drew("No jump") && drew("Too early by 1 frame"));
+	// Standing for long before the jump.
+	for (int i = 0; i < 250; ++i)
+		player.Move(0, 0);
+	player.Move(FakePlayerMove::JUMP, 0);
+	CHECK(!player.on_ground);
+	game.Hud();
+	CHECK(engine.texts.empty());
+
+	// Pausing on the ground doesn't add frames.
+	player.LandAndJump(-20, false, -20);
+	player.on_ground = true;
+	game.manager->Load("strafe-guide");
+	player.on_ground = false;
+	player.z = 0.1;
+	player.vz = -100;
+	player.old_buttons = 0;
+	player.Publish(0, 0);
+	player.Move(0, 0);
+	CHECK(player.on_ground);
+	for (int i = 0; i < 50; ++i)
+		game.manager->Dispatch(Event::FRAME);
+	player.Move(FakePlayerMove::JUMP, 0);
+	CHECK(drew("1 FOG"));
+
+	// Ducktap: the player is moved up without a jump.
+	player.z = 0.1;
+	player.vz = -100;
+	player.Move(0, 0);
+	player.Move(FakePlayerMove::DUCK, 0);
+	player.on_ground = false;
+	player.z = 18;
+	player.Move(0, 0);
+	CHECK(drew("2 FOG") && drew("Ducktap"));
+
+	engine.cvars["bxt_hud_jump_guide"] = "0";
+	start(600);
+	player.Strafe(20, 0);
+	CHECK(drew("Good") && !drew("2 FOG"));
+	engine.cvars["bxt_hud_strafe_guide"] = "0";
+	game.Hud();
+	CHECK(engine.texts.empty());
+
+	// Without a server and in the menu.
+	engine.cvars["bxt_hud_strafe_guide"] = engine.cvars["bxt_hud_jump_guide"] = "1";
+	engine.active = false;
+	game.manager->Dispatch(Event::FRAME);
+	game.manager->Dispatch(Event::MAP, "c1a0");
+	game.Hud();
+	CHECK(engine.texts.empty());
+	CHECK(game.manager->GetLoaded().size() == 1);
+
+	// The time it takes in one frame.
+	engine.active = true;
+	start(600);
+	const auto begin = std::chrono::steady_clock::now();
+	for (int i = 0; i < 1000; ++i) {
+		player.Strafe(1, 0);
+		game.Hud();
+	}
+	const std::chrono::duration<double, std::micro> time = std::chrono::steady_clock::now() - begin;
+	std::cout << "Strafe guide: " << time.count() / 1000 << " microseconds per frame\n";
+}
+
 // Memory of a fake server library with the functions and objects that the plugin looks for. The state is the offset
 // of m_MonsterState, which is different in the versions of the game.
 static void TestHlinspect(uint32_t state, uint8_t active_sound)
@@ -1159,6 +1455,7 @@ int main()
 	TestMemory();
 	TestSpeedMeter();
 	TestTankfird();
+	TestStrafeGuide();
 	TestHlinspect(0x138, 0x24); // WON.
 	TestHlinspect(0x16c, 0x58); // Steam.
 	TestHlinspect(0x160, 0x58); // A version with other offsets.
