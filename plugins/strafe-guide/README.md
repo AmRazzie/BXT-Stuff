@@ -59,6 +59,23 @@ Below it are the presses per second and how many were ignored, such as `76 per s
 
 **Why presses are ignored:** the game checks `+jump` once per frame, and only jumps if it wasn't pressed in the frame before. So at most every second frame can have a press that works, which is 50 per second at 100 FPS.
 
+### The last map, for 10 seconds after a level change
+
+The stats of the map you just left are on the left side of the screen:
+
+```
+Last map: c1a0
+Time lost: 0.94 s
+  FOG: 0.94 s
+  Strafes: 0.00 s
+Jumps: 6, 0% with 1 FOG
+Average FOG: 4.0
+Too early: 0, too late: 6
+Strafes: 100%
+```
+
+`Strafes` at the end is the average percentage of your strafes. If you visit a map more than once, all visits are counted together. Nothing is shown if you didn't jump or strafe on the map.
+
 ## Commands
 
 | Command | What it does |
@@ -89,6 +106,7 @@ c1a0: 0.94 s lost (FOG 0.94 s, strafes 0.00 s)
 | `bxt_hud_scroll_guide` | `1` | `0` hides the scrolling. |
 | `bxt_hud_strafe_guide_good` | `70` | A strafe is good from this percentage. |
 | `bxt_hud_scroll_guide_slow` | `25` | Fewer presses per second than this are too slow. |
+| `bxt_hud_strafe_guide_map_stats` | `10` | How many seconds the last map is shown after a level change. `0` hides it. |
 | `bxt_strafe_guide_stats_auto` | `0` | When the BXT timer stops: `1` prints the stats, `2` also saves them. |
 
 ### Moving the text
@@ -100,8 +118,9 @@ Each text has two variables, which work like the ones of the Bunnymod XT HUD:
 | Strafes | `bxt_hud_strafe_guide_offset` | `bxt_hud_strafe_guide_anchor` |
 | Jumps | `bxt_hud_jump_guide_offset` | `bxt_hud_jump_guide_anchor` |
 | Scrolling | `bxt_hud_scroll_guide_offset` | `bxt_hud_scroll_guide_anchor` |
+| Last map | `bxt_hud_strafe_guide_map_stats_offset` | `bxt_hud_strafe_guide_map_stats_anchor` |
 
-The starting point is `"0.5 0.5"` by default, which is the middle of the screen. `"0 0"` is the top left corner and `"1 1"` is the bottom right. For example, this moves the jumps 200 pixels to the right of the middle and 100 down:
+The starting point is `"0.5 0.5"` by default, which is the middle of the screen, and `"0 0.25"` for the last map. `"0 0"` is the top left corner and `"1 1"` is the bottom right. For example, this moves the jumps 200 pixels to the right of the middle and 100 down:
 
 ```
 bxt_hud_jump_guide_offset "200 100"

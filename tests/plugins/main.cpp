@@ -1389,7 +1389,33 @@ static void TestStrafeGuideStats()
 
 	// Another map, the total, saving and the timer.
 	auto& game = bad_fog.game;
+	game.Hud();
+	CHECK(!game.engine.Drew("Last map: c1a0"));
+	game.manager->Dispatch(Event::MAP, "c1a0"); // Loading a save on the same map.
+	game.Hud();
+	CHECK(!game.engine.Drew("Last map: c1a0"));
 	game.manager->Dispatch(Event::MAP, "c1a1");
+	game.Hud();
+	CHECK(game.engine.Drew("Last map: c1a0") && game.engine.Drew("Time lost: 0.94 s") && game.engine.Drew("Too early: 0, too late: 6"));
+	// It stays for 10 seconds, even if the game time jumps while loading.
+	game.engine.time += 500;
+	const auto show = [&](int frames) {
+		for (int i = 0; i < frames; ++i) {
+			game.engine.time += 0.125f;
+			game.Hud();
+		}
+		return game.engine.Drew("Last map: c1a0");
+	};
+	CHECK(show(78));
+	CHECK(!show(4));
+	// Nothing happened on this map. Then it's turned off.
+	game.manager->Dispatch(Event::MAP, "c1a2");
+	CHECK(!show(1) && !game.engine.Drew("Last map: c1a1"));
+	game.manager->Dispatch(Event::MAP, "c1a0");
+	game.manager->Dispatch(Event::MAP, "c1a1");
+	CHECK(show(1));
+	game.engine.cvars["bxt_hud_strafe_guide_map_stats"] = "0";
+	CHECK(!show(1));
 	bad_fog.player.Publish(0, 0);
 	bad_fog.Hop(3, 3, 0);
 	const auto text = bad_fog.Stats();

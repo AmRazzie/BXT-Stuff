@@ -1,5 +1,5 @@
 {
-	"version": "0.2",
+	"version": "0.3",
 	"description": "Shows whether you strafe too slow or too fast, the timing of your jumps, the frames on ground (FOG), and the time you lose.",
 	"api": 1
 }

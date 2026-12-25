@@ -19,6 +19,11 @@ local scroll_offset = bxt.cvar("bxt_hud_scroll_guide_offset", "")
 local scroll_anchor = bxt.cvar("bxt_hud_scroll_guide_anchor", "0.5 0.5")
 local scroll_slow = bxt.cvar("bxt_hud_scroll_guide_slow", "25")
 
+-- How many seconds the stats of the last map are shown after a level change.
+local map_stats_time = bxt.cvar("bxt_hud_strafe_guide_map_stats", "10")
+local map_stats_offset = bxt.cvar("bxt_hud_strafe_guide_map_stats_offset", "")
+local map_stats_anchor = bxt.cvar("bxt_hud_strafe_guide_map_stats_anchor", "0 0.25")
+
 -- 1 prints the stats when the BXT timer stops, 2 also saves them.
 local stats_auto = bxt.cvar("bxt_strafe_guide_stats_auto", "0")
 
@@ -62,6 +67,8 @@ local early_by
 local jump_result
 
 local scroll, scroll_result
+
+local map_stats -- The lines about the last map, how long they have been shown and when they were last drawn.
 
 local function has(flags, flag)
 	return bit32.band(flags, flag) ~= 0
@@ -388,6 +395,10 @@ end)
 
 bxt.on("map", function(name)
 	forget_all()
+	if name ~= stats.map() then
+		local lines = stats.map_lines()
+		map_stats = lines and { lines = lines, shown = 0 }
+	end
 	stats.set_map(name)
 end)
 
@@ -424,12 +435,14 @@ bxt.command("bxt_strafe_guide_stats", stats_command(print_stats))
 bxt.command("bxt_strafe_guide_stats_save", stats_command(save_stats))
 bxt.command("bxt_strafe_guide_stats_reset", function()
 	stats.reset()
+	map_stats = nil
 	bxt.print("The strafe guide stats were reset.")
 end)
 
 bxt.on("timer", function(change)
 	if change == "reset" then
 		stats.reset()
+		map_stats = nil
 	elseif change == "stop" and stats_auto:bool() then
 		local lines = stats.lines()
 		if lines then
@@ -452,8 +465,31 @@ local function visible(result, time, duration)
 	return result and time >= result.time and time - result.time <= duration
 end
 
+local function draw_map_stats(hud, time)
+	-- The game time can jump when a map loads, so this adds up the time between frames.
+	local elapsed = time - (map_stats.last or time)
+	map_stats.last = time
+	if elapsed > 0 and elapsed <= 0.25 then
+		map_stats.shown += elapsed
+	end
+	if map_stats.shown >= map_stats_time:number() then
+		map_stats = nil
+		return
+	end
+
+	local x, y = hud:place(10, 0, map_stats_offset:string(), map_stats_anchor:string())
+	for _, line in map_stats.lines do
+		hud:text(x, y, line)
+		y += hud.line_height
+	end
+end
+
 bxt.on("hud", function(hud)
 	local time = bxt.time()
+
+	if map_stats then
+		draw_map_stats(hud, time)
+	end
 
 	if strafe_enabled:bool() and visible(strafe_result, time, STRAFE_SHOW_TIME) then
 		local x, y = hud:place(0, hud.line_height * 3, strafe_offset:string(), strafe_anchor:string())

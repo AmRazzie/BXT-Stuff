@@ -26,6 +26,10 @@ local function map()
 	return result
 end
 
+function stats.map()
+	return current
+end
+
 function stats.set_map(name)
 	current = name
 	hop = nil
@@ -124,6 +128,33 @@ end
 
 local function percent(part, whole)
 	return math.floor(math.max(part / whole, 0) * 100 + 0.5)
+end
+
+-- The stats of the current map in short lines for the screen, or nil if there are none.
+function stats.map_lines()
+	local m = maps[current]
+	if not m then
+		return nil
+	end
+
+	local lines = {
+		`Last map: {current}`,
+		string.format("Time lost: %.2f s", m.fog_time + m.strafe_time),
+		string.format("  FOG: %.2f s", m.fog_time),
+		string.format("  Strafes: %.2f s", m.strafe_time),
+	}
+	if m.jumps > 0 then
+		table.insert(lines, `Jumps: {m.jumps}, {percent(m.perfect, m.jumps)}% with 1 FOG`)
+		table.insert(lines, string.format("Average FOG: %.1f", m.fog / m.jumps))
+		table.insert(lines, `Too early: {m.early}, too late: {m.late}`)
+	end
+	if m.ducktaps > 0 then
+		table.insert(lines, `Ducktaps: {m.ducktaps}`)
+	end
+	if m.best > 0 then
+		table.insert(lines, `Strafes: {percent(m.best - m.loss, m.best)}%`)
+	end
+	return lines
 end
 
 -- Returns nil if there's nothing to show.
