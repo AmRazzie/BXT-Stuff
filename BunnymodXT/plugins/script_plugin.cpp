@@ -682,66 +682,6 @@ namespace Plugins
 			return 2;
 		}
 
-		static double NumberOption(lua_State* L, int table, const char* name, double min, double max, const double* fallback)
-		{
-			double value = 0;
-			lua_getfield(L, table, name);
-			if (lua_isnil(L, -1) && fallback) {
-				value = *fallback;
-			} else {
-				if (!lua_isnumber(L, -1))
-					luaL_error(L, "%s must be a number", name);
-				value = lua_tonumber(L, -1);
-				if (!(value >= min && value <= max))
-					luaL_error(L, "%s must be from %g to %g", name, min, max);
-			}
-			lua_pop(L, 1);
-			return value;
-		}
-
-		static Vec3 VectorOption(lua_State* L, int table, const char* name)
-		{
-			lua_getfield(L, table, name);
-			const auto v = lua_tovector(L, -1);
-			if (!v || !std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2]))
-				luaL_error(L, "%s must be a vector", name);
-			const Vec3 value{ v[0], v[1], v[2] };
-			lua_pop(L, 1);
-			return value;
-		}
-
-		// bxt.camera({ origin, angles, x, y, width, height [, fov, player, far_entities, far_effects] }), or nil to remove it.
-		static int SetCamera(lua_State* L)
-		{
-			auto& engine = Engine(L);
-			if (lua_isnoneornil(L, 1)) {
-				engine.SetCamera(&Self(L), nullptr);
-				lua_pushboolean(L, true);
-				return 1;
-			}
-
-			luaL_checktype(L, 1, LUA_TTABLE);
-			const auto screen = engine.Screen();
-			CameraView view;
-			view.origin = VectorOption(L, 1, "origin");
-			view.angles = VectorOption(L, 1, "angles");
-			view.x = static_cast<int>(NumberOption(L, 1, "x", 0, screen.width, nullptr));
-			view.y = static_cast<int>(NumberOption(L, 1, "y", 0, screen.height, nullptr));
-			view.width = static_cast<int>(NumberOption(L, 1, "width", 0, screen.width - view.x, nullptr));
-			view.height = static_cast<int>(NumberOption(L, 1, "height", 0, screen.height - view.y, nullptr));
-			const double default_fov = view.fov;
-			view.fov = static_cast<float>(NumberOption(L, 1, "fov", 10, 150, &default_fov));
-			const std::pair<const char*, bool*> options[] = { { "player", &view.player }, { "far_entities", &view.far_entities }, { "far_effects", &view.far_effects } };
-			for (const auto& option : options) {
-				lua_getfield(L, 1, option.first);
-				if (!lua_isnil(L, -1))
-					*option.second = lua_toboolean(L, -1);
-				lua_pop(L, 1);
-			}
-			lua_pushboolean(L, engine.SetCamera(&Self(L), &view));
-			return 1;
-		}
-
 		static int DrawText(ScriptPlugin& self, int x, int y, const char* text, const Color* color)
 		{
 			const int line_height = self.Engine().Screen().line_height;
@@ -1171,7 +1111,6 @@ namespace Plugins
 				{ "move", Move },
 				{ "set_ground_entity", SetGroundEntity },
 				{ "to_screen", ToScreen },
-				{ "camera", SetCamera },
 				{ nullptr, nullptr },
 			};
 			lua_createtable(L, 0, 32);
@@ -1217,7 +1156,6 @@ namespace Plugins
 
 	ScriptPlugin::~ScriptPlugin()
 	{
-		Engine().SetCamera(this, nullptr);
 		if (L)
 			lua_close(L);
 	}

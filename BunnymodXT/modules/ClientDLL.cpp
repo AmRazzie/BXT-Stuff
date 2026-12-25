@@ -96,13 +96,6 @@ extern "C" int __cdecl HUD_AddEntity(int type, cl_entity_s* ent, char* modelname
 	return ClientDLL::HOOKED_HUD_AddEntity(type, ent, modelname);
 }
 
-// [Plugins] Added start: effects for the camera of the plugins.
-extern "C" void __cdecl HUD_TempEntUpdate(double frametime, double client_time, double cl_gravity, TEMPENTITY** free_list, TEMPENTITY** active_list, int (*add_entity)(cl_entity_t*), void (*play_sound)(TEMPENTITY*, float))
-{
-	return ClientDLL::HOOKED_HUD_TempEntUpdate(frametime, client_time, cl_gravity, free_list, active_list, add_entity, play_sound);
-}
-// [Plugins] Added end.
-
 extern "C" int __cdecl CL_IsThirdPerson()
 {
 	return ClientDLL::HOOKED_CL_IsThirdPerson();
@@ -182,9 +175,6 @@ void ClientDLL::Hook(const std::wstring& moduleName, void* moduleHandle, void* m
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_HUD_Key_Event), reinterpret_cast<void*>(HOOKED_HUD_Key_Event));
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_HUD_UpdateClientData), reinterpret_cast<void*>(HOOKED_HUD_UpdateClientData));
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_HUD_AddEntity), reinterpret_cast<void*>(HOOKED_HUD_AddEntity));
-	// [Plugins] Added start: effects for the camera of the plugins.
-	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_HUD_TempEntUpdate), reinterpret_cast<void*>(HOOKED_HUD_TempEntUpdate));
-	// [Plugins] Added end.
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_V_CalcRefdef), reinterpret_cast<void*>(HOOKED_V_CalcRefdef));
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_CL_IsThirdPerson), reinterpret_cast<void*>(HOOKED_CL_IsThirdPerson));
 	MemUtils::AddSymbolLookupHook(moduleHandle, reinterpret_cast<void*>(ORIG_HUD_Shutdown), reinterpret_cast<void*>(HOOKED_HUD_Shutdown));
@@ -205,9 +195,6 @@ void ClientDLL::Hook(const std::wstring& moduleName, void* moduleHandle, void* m
 			ORIG_HUD_Key_Event, HOOKED_HUD_Key_Event,
 			ORIG_HUD_UpdateClientData, HOOKED_HUD_UpdateClientData,
 			ORIG_HUD_AddEntity, HOOKED_HUD_AddEntity,
-			// [Plugins] Added start: effects for the camera of the plugins.
-			ORIG_HUD_TempEntUpdate, HOOKED_HUD_TempEntUpdate,
-			// [Plugins] Added end.
 			ORIG_HUD_Shutdown, HOOKED_HUD_Shutdown,
 			ORIG_EV_GetDefaultShellInfo, HOOKED_EV_GetDefaultShellInfo,
 			ORIG_CStudioModelRenderer__StudioCalcAttachments, HOOKED_CStudioModelRenderer__StudioCalcAttachments,
@@ -251,9 +238,6 @@ void ClientDLL::Unhook()
 			ORIG_HUD_Key_Event,
 			ORIG_HUD_UpdateClientData,
 			ORIG_HUD_AddEntity,
-			// [Plugins] Added start: effects for the camera of the plugins.
-			ORIG_HUD_TempEntUpdate,
-			// [Plugins] Added end.
 			ORIG_HUD_Shutdown,
 			ORIG_EV_GetDefaultShellInfo,
 			ORIG_CStudioModelRenderer__StudioCalcAttachments,
@@ -282,9 +266,6 @@ void ClientDLL::Unhook()
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_HUD_Key_Event));
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_HUD_UpdateClientData));
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_HUD_AddEntity));
-	// [Plugins] Added start: effects for the camera of the plugins.
-	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_HUD_TempEntUpdate));
-	// [Plugins] Added end.
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_V_CalcRefdef));
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_CL_IsThirdPerson));
 	MemUtils::RemoveSymbolLookupHook(m_Handle, reinterpret_cast<void*>(ORIG_HUD_Shutdown));
@@ -336,9 +317,6 @@ void ClientDLL::Clear()
 	ORIG_HUD_Key_Event = nullptr;
 	ORIG_HUD_UpdateClientData = nullptr;
 	ORIG_HUD_AddEntity = nullptr;
-	// [Plugins] Added start: effects for the camera of the plugins.
-	ORIG_HUD_TempEntUpdate = nullptr;
-	// [Plugins] Added end.
 	ORIG_IN_ActivateMouse = nullptr;
 	ORIG_IN_DeactivateMouse = nullptr;
 	ORIG_CL_IsThirdPerson = nullptr;
@@ -637,15 +615,6 @@ void ClientDLL::FindStuff()
 		EngineDevWarning("[client dll] Could not find HUD_AddEntity.\n");
 		EngineWarning("bxt_show_hidden_entities_clientside is not available.\n");
 	}
-
-	// [Plugins] Added start: effects for the camera of the plugins.
-	ORIG_HUD_TempEntUpdate = reinterpret_cast<_HUD_TempEntUpdate>(MemUtils::GetSymbolAddress(m_Handle, "HUD_TempEntUpdate"));
-	if (ORIG_HUD_TempEntUpdate) {
-		EngineDevMsg("[client dll] Found HUD_TempEntUpdate at %p.\n", ORIG_HUD_TempEntUpdate);
-	} else {
-		EngineDevWarning("[client dll] Could not find HUD_TempEntUpdate.\n");
-	}
-	// [Plugins] Added end.
 
 	ORIG_IN_ActivateMouse = reinterpret_cast<_IN_ActivateMouse>(MemUtils::GetSymbolAddress(m_Handle, "IN_ActivateMouse"));
 	if (ORIG_IN_ActivateMouse) {
@@ -1500,11 +1469,6 @@ HOOK_DEF_2(ClientDLL, void, __cdecl, PM_Move, struct playermove_s*, ppmove, int,
 
 HOOK_DEF_1(ClientDLL, void, __cdecl, V_CalcRefdef, ref_params_t*, pparams)
 {
-	// [Plugins] Added start: the camera of the plugins has its own view.
-	if (Plugins::GetCamera().BeginView(*pparams, ORIG_CL_IsThirdPerson && HOOKED_CL_IsThirdPerson()))
-		return;
-	// [Plugins] Added end.
-
 	if (CVars::bxt_remove_punchangles.GetBool() && CVars::sv_cheats.GetBool()) {
 		pparams->punchangle[0] = 0.0f;
 		pparams->punchangle[1] = 0.0f;
@@ -1618,10 +1582,6 @@ HOOK_DEF_1(ClientDLL, void, __cdecl, V_CalcRefdef, ref_params_t*, pparams)
 	last_viewforward = pparams->forward;
 	last_viewright = pparams->right;
 	last_viewup = pparams->up;
-
-	// [Plugins] Added start: asks the engine for the view of the camera after this one.
-	Plugins::GetCamera().EndPlayerView(*pparams);
-	// [Plugins] Added end.
 }
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Init)
@@ -1641,10 +1601,6 @@ HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Init)
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_VidInit)
 {
-	// [Plugins] Added start: the camera of the plugins can't use the entities of the last map.
-	Plugins::GetCamera().ForgetEntities();
-	// [Plugins] Added end.
-
 	ORIG_HUD_VidInit();
 
 	CustomHud::InitIfNecessary();
@@ -1663,10 +1619,6 @@ HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Reset)
 
 HOOK_DEF_2(ClientDLL, void, __cdecl, HUD_Redraw, float, time, int, intermission)
 {
-	// [Plugins] Added start: all views are drawn.
-	Plugins::GetCamera().EndFrame();
-	// [Plugins] Added end.
-
 	custom_hud_color_set = false;
 
 	if (sscanf(CVars::bxt_hud_game_color.GetString().c_str(), "%hhu %hhu %hhu", &custom_r, &custom_g, &custom_b) == 3)
@@ -1723,10 +1675,6 @@ HOOK_DEF_6(ClientDLL, void, __cdecl, HUD_PostRunCmd, local_state_s*, from, local
 
 HOOK_DEF_1(ClientDLL, void, __cdecl, HUD_Frame, double, time)
 {
-	// [Plugins] Added start: all views of the last frame are drawn, also if there was no HUD.
-	Plugins::GetCamera().EndFrame();
-	// [Plugins] Added end.
-
 	ORIG_HUD_Frame(time);
 
 	static bool check_forcehltv = true;
@@ -1751,16 +1699,6 @@ HOOK_DEF_1(ClientDLL, void, __cdecl, HUD_Frame, double, time)
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_DrawTransparentTriangles)
 {
-	// [Plugins] Added start: the camera of the plugins only shows what the game draws.
-	auto& camera = Plugins::GetCamera();
-	if (!camera.DrawingPlayer()) {
-		if (camera.DrawingCamera())
-			ORIG_HUD_DrawTransparentTriangles();
-		camera.EndTriangles();
-		return;
-	}
-	// [Plugins] Added end.
-
 	ORIG_HUD_DrawTransparentTriangles();
 
 	if (pEngfuncs) {
@@ -2026,34 +1964,8 @@ HOOK_DEF_3(ClientDLL, int, __cdecl, HUD_AddEntity, int, type, cl_entity_s*, ent,
 		}
 	}
 
-	// [Plugins] Added start: entities that are only there for the camera of the plugins stay out of the player's view.
-	auto& camera = Plugins::GetCamera();
-	if (camera.IsOnlyForCamera(type, ent)) {
-		if (ORIG_HUD_AddEntity(type, ent, modelname))
-			camera.KeepForCamera(type, ent);
-		return 0;
-	}
-	// [Plugins] Added end.
-
 	return ORIG_HUD_AddEntity(type, ent, modelname);
 }
-
-// [Plugins] Added start: effects outside the player's PVS stay if the camera of the plugins shows them.
-// The game removes them when the engine doesn't accept them for the player's view.
-HOOK_DEF_7(ClientDLL, void, __cdecl, HUD_TempEntUpdate, double, frametime, double, client_time, double, cl_gravity, TEMPENTITY**, free_list, TEMPENTITY**, active_list, _AddTempEntity, add_entity, _PlayTempEntSound, play_sound)
-{
-	static _AddTempEntity engine_add_entity;
-	engine_add_entity = add_entity;
-
-	if (Plugins::GetCamera().WantsEffects())
-		add_entity = [](cl_entity_t* ent) {
-			const int added = engine_add_entity(ent);
-			return added ? added : static_cast<int>(Plugins::GetCamera().KeepEffect(ent));
-		};
-
-	ORIG_HUD_TempEntUpdate(frametime, client_time, cl_gravity, free_list, active_list, add_entity, play_sound);
-}
-// [Plugins] Added end.
 
 HOOK_DEF_0(ClientDLL, int, __cdecl, CL_IsThirdPerson)
 {

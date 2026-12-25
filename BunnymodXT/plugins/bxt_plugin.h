@@ -37,7 +37,7 @@ extern "C" {
 #endif
 
 /* Functions are only ever added to the end of bxt_api, and the version increases when that happens. */
-#define BXT_PLUGIN_API_VERSION 3
+#define BXT_PLUGIN_API_VERSION 2
 
 typedef struct bxt_plugin bxt_plugin;
 typedef struct bxt_cvar bxt_cvar;

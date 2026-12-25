@@ -7727,11 +7727,6 @@ HOOK_DEF_1(HwDLL, int, __cdecl, Host_FilterTime, float, passedTime)
 
 HOOK_DEF_0(HwDLL, int, __cdecl, V_FadeAlpha)
 {
-	// [Plugins] Added start: the screen fade is only for the player's view.
-	if (Plugins::GetCamera().SkipFade())
-		return 0;
-	// [Plugins] Added end.
-
 	if (CVars::bxt_fade_remove.GetBool())
 		return 0;
 	else
@@ -8009,11 +8004,6 @@ HOOK_DEF_2(HwDLL, void, __cdecl, R_DrawSequentialPoly, msurface_t *, surf, int, 
 
 HOOK_DEF_0(HwDLL, void, __cdecl, R_DrawViewModel)
 {
-	// [Plugins] Added start: the camera of the plugins doesn't show the weapon in the player's hands.
-	if (!Plugins::GetCamera().DrawingPlayer())
-		return;
-	// [Plugins] Added end.
-
 	if (CVars::bxt_remove_viewmodel.GetBool())
 		return;
 
@@ -8042,11 +8032,6 @@ HOOK_DEF_0(HwDLL, void, __cdecl, R_DrawViewModel)
 
 HOOK_DEF_0(HwDLL, void, __cdecl, R_PreDrawViewModel)
 {
-	// [Plugins] Added start: the camera of the plugins doesn't show the weapon in the player's hands.
-	if (!Plugins::GetCamera().DrawingPlayer())
-		return;
-	// [Plugins] Added end.
-
 	if (CVars::bxt_remove_viewmodel.GetBool())
 		return;
 
@@ -8293,11 +8278,6 @@ HOOK_DEF_0(HwDLL, void, __cdecl, R_DrawWorld)
 
 HOOK_DEF_0(HwDLL, void, __cdecl, R_DrawParticles)
 {
-	// [Plugins] Added start: the last view of the camera is empty.
-	if (!Plugins::GetCamera().DrawingPlayer() && !Plugins::GetCamera().DrawingCamera())
-		return;
-	// [Plugins] Added end.
-
 	if (CVars::bxt_disable_particles.GetBool())
 		return;
 
@@ -8336,16 +8316,6 @@ HOOK_DEF_0(HwDLL, void, __cdecl, R_StudioRenderModel)
 
 HOOK_DEF_0(HwDLL, void, __cdecl, R_SetFrustum)
 {
-	// [Plugins] Added start: the camera of the plugins has its own field of view.
-	auto& camera = Plugins::GetCamera();
-	if (!camera.DrawingPlayer()) {
-		if (scr_fov_value)
-			camera.SetFov(*scr_fov_value);
-		ORIG_R_SetFrustum();
-		return;
-	}
-	// [Plugins] Added end.
-
 	if (CVars::bxt_force_fov.GetBool())
 		*scr_fov_value = std::clamp(CVars::bxt_force_fov.GetFloat(), 1.0f, 179.0f);
 

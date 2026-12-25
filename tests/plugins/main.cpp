@@ -9,7 +9,6 @@
 #include <set>
 #include <thread>
 
-#include "../../BunnymodXT/plugins/camera.hpp"
 #include "../../BunnymodXT/plugins/engine.hpp"
 #include "../../BunnymodXT/plugins/manager.hpp"
 
@@ -128,8 +127,7 @@ struct FakeEngine : IEngine
 	int BuildNumber() override { return 6153; }
 	float time = 12.5f;
 	float Time() override { return time; }
-	std::string map = "c1a0";
-	std::string MapName() override { return map; }
+	std::string MapName() override { return "c1a0"; }
 	double TimerSeconds(bool& running) override { running = true; return 61.5; }
 	PlayerInfo Player() override { return player; }
 	void View(Vec3& origin, Vec3& angles) override { origin = { 1, 2, 3 }; angles = view_angles; }
@@ -201,18 +199,6 @@ struct FakeEngine : IEngine
 	void DrawVertices(Primitive primitive, const Vec3* vertices, size_t count) override
 	{
 		drawn.push_back({ primitive, mode, color, { vertices, vertices + count } });
-	}
-
-	const void* camera_owner = nullptr;
-	CameraView camera;
-	bool SetCamera(const void* owner, const CameraView* view) override
-	{
-		if (camera_owner && camera_owner != owner)
-			return false;
-		camera_owner = view ? owner : nullptr;
-		if (view)
-			camera = *view;
-		return true;
 	}
 
 	bool ReadMemory(uintptr_t address, void* out, size_t size) override
@@ -779,7 +765,7 @@ static void TestApi()
 		assert(not ok and string.find(err, "requires itself"), err)
 
 		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil and tonumber(bxt.getcvar("nope")) == nil)
-		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 3)
+		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 2)
 		local seconds, running = bxt.timer()
 		assert(seconds == 61.5 and running)
 
@@ -946,279 +932,6 @@ static void TestFiles()
 	game.engine.console.clear();
 	game.Run("bxt.append_text('log', string.rep('x', 2e6))");
 	CHECK(game.engine.Has("the text is too long"));
-}
-
-// The game for the second view, which writes down what happens.
-struct FakeCameraGame : Camera::Game
-{
-	cl_entity_t* viewmodel = nullptr;
-	cl_entity_t* player = nullptr;
-	std::vector<std::pair<int, cl_entity_t*>> visible;
-	bool local = true;
-	std::vector<std::array<int, 4>> scissors;
-	bool scissor = false;
-	int clears = 0;
-
-	cl_entity_t* ViewModel() override { return viewmodel; }
-	cl_entity_t* LocalPlayer() override { return player; }
-	void AddVisibleEntity(int type, cl_entity_t* entity) override { visible.emplace_back(type, entity); }
-	bool LocalServer() override { return local; }
-	bool VisibleSet(const Vec3&, unsigned char*, std::vector<unsigned char>& out) override { out.assign(4, 0xff); return true; }
-	int visible_count = 1;
-	int CountVisible(unsigned char*) override { return visible_count; }
-	// The window is twice as big as the HUD.
-	void GetViewport(int v[4]) override { v[0] = v[1] = 0; v[2] = 1280; v[3] = 960; }
-	void SetScissor(const int* r) override
-	{
-		scissor = r != nullptr;
-		if (r)
-			scissors.push_back({ r[0], r[1], r[2], r[3] });
-	}
-	void ClearToBlack() override { CHECK(scissor); ++clears; }
-};
-
-static void TestCameraViews()
-{
-	FakeCameraGame game;
-	Camera camera(game);
-	const auto viewmodel = std::make_unique<cl_entity_t>();
-	const auto player = std::make_unique<cl_entity_t>();
-	const auto monster = std::make_unique<cl_entity_t>();
-	model_t model{};
-	viewmodel->model = player->model = monster->model = &model;
-	monster->index = 7;
-	game.viewmodel = viewmodel.get();
-	game.player = player.get();
-
-	ref_params_t params{};
-	const auto begin_frame = [&] {
-		params.vieworg[0] = 11;
-		params.viewangles[1] = 22;
-		params.viewport[2] = 640;
-		params.viewport[3] = 480;
-	};
-
-	// Nothing happens without a camera.
-	begin_frame();
-	CHECK(!camera.BeginView(params, false));
-	camera.EndPlayerView(params);
-	CHECK(params.nextView == 0 && camera.DrawingPlayer() && !camera.SkipFade());
-	unsigned char player_set[4] = {};
-	CHECK(!camera.CheckEntity(1, false, player_set));
-	CHECK(!camera.IsOnlyForCamera(ET_NORMAL, monster.get()));
-	camera.EndTriangles();
-	camera.EndFrame();
-	CHECK(game.scissors.empty() && game.visible.empty() && viewmodel->model == &model);
-
-	CameraView view;
-	view.origin = { 100, 200, 300 };
-	view.angles = { 0, 90, 0 };
-	view.x = 10;
-	view.y = 20;
-	view.width = 160;
-	view.height = 120;
-	int me, other;
-	view.fov = 45;
-	float engine_fov = 106;
-	CHECK(camera.Set(&me, &view));
-	CHECK(!camera.Set(&other, &view));
-	CHECK(!camera.Set(&other, nullptr));
-
-	// Entity 7 is only near the camera.
-	CHECK(!camera.CheckEntity(1, true, player_set));
-	CHECK(camera.CheckEntity(7, false, player_set));
-	camera.AddedEntity(7);
-	CHECK(camera.IsOnlyForCamera(ET_NORMAL, monster.get()));
-	CHECK(!camera.IsOnlyForCamera(ET_TEMPENTITY, monster.get()));
-	game.local = false;
-	CHECK(!camera.IsOnlyForCamera(ET_NORMAL, monster.get()));
-	game.local = true;
-	camera.KeepForCamera(ET_NORMAL, monster.get());
-	camera.KeepForCamera(ET_NORMAL, monster.get());
-
-	for (int frame = 0; frame < 2; ++frame) {
-		game.scissors.clear();
-		game.visible.clear();
-		begin_frame();
-		CHECK(!camera.BeginView(params, false));
-		CHECK(params.onlyClientDraw == 0);
-		camera.EndPlayerView(params);
-		CHECK(params.nextView && params.vieworg[0] == 11 && camera.DrawingPlayer());
-		CHECK(!camera.SkipFade());
-		camera.EndTriangles();
-
-		CHECK(camera.BeginView(params, false));
-		CHECK(camera.DrawingCamera() && params.nextView && !params.onlyClientDraw);
-		CHECK(params.vieworg[0] == 100 && params.vieworg[2] == 300 && params.viewangles[1] == 90);
-		CHECK(Near(params.forward[1], 1) && Near(params.right[0], 1) && Near(params.up[2], 1));
-		CHECK(params.viewport[0] == 10 && params.viewport[1] == 20 && params.viewport[2] == 160 && params.viewport[3] == 120);
-		CHECK(game.scissors.size() == 2 && (game.scissors[1] == std::array<int, 4>{ 20, 680, 320, 240 }));
-		CHECK((game.scissors[0] == std::array<int, 4>{ 18, 678, 324, 244 }));
-		CHECK(!viewmodel->model);
-		// The camera's field of view stays until its view is over, because the engine uses it more than once.
-		camera.SetFov(engine_fov);
-		camera.SetFov(engine_fov);
-		CHECK(engine_fov == 45);
-		CHECK(camera.SkipFade());
-		// The monster was only received for the first frame.
-		CHECK(game.visible.size() == (frame == 0 ? 2u : 1u));
-		CHECK(game.visible.back() == std::make_pair(ET_PLAYER, player.get()));
-		camera.EndTriangles();
-		CHECK(game.scissor);
-
-		CHECK(camera.BeginView(params, false));
-		CHECK(!camera.DrawingCamera() && !camera.DrawingPlayer() && params.onlyClientDraw && !params.nextView);
-		CHECK(engine_fov == 106);
-		camera.SetFov(engine_fov);
-		CHECK(engine_fov == 106);
-		CHECK(params.vieworg[0] == 11 && params.viewangles[1] == 22 && params.viewport[0] == 0 && params.viewport[2] == 640);
-		CHECK(game.scissor && (game.scissors.back() == std::array<int, 4>{ 0, 0, 0, 0 }));
-		camera.EndTriangles();
-		CHECK(!game.scissor && camera.SkipFade());
-		camera.EndFrame();
-		CHECK(viewmodel->model == &model && camera.DrawingPlayer() && !camera.SkipFade());
-	}
-	CHECK(game.clears == 2);
-
-	// If the fade isn't seen in the player's view, nothing is drawn until the HUD.
-	view.player = false;
-	CHECK(camera.Set(&me, &view));
-	game.visible.clear();
-	begin_frame();
-	camera.BeginView(params, false);
-	camera.EndPlayerView(params);
-	camera.BeginView(params, false);
-	CHECK(!camera.SkipFade() && game.visible.empty());
-	camera.SetFov(engine_fov);
-	camera.BeginView(params, false);
-	camera.EndTriangles();
-	CHECK(game.scissor);
-	camera.EndFrame();
-	CHECK(!game.scissor && engine_fov == 106);
-
-	// An engine that doesn't draw the other views, and one that keeps nextView.
-	begin_frame();
-	camera.BeginView(params, false);
-	camera.EndPlayerView(params);
-	camera.EndFrame();
-	CHECK(params.nextView);
-	CHECK(!camera.BeginView(params, false));
-	camera.EndPlayerView(params);
-	CHECK(!camera.BeginView(params, false));
-	params.nextView = 0;
-
-	// The player's entities are never left out because the packet is full.
-	for (const int own_count : { 50, 199, 300 }) {
-		game.visible_count = own_count;
-		int own = 0, extra = 0;
-		for (int i = 1; i < 900; ++i) {
-			const bool near_player = i > 899 - own_count;
-			own += near_player;
-			if (camera.CheckEntity(i, near_player, player_set)) {
-				camera.AddedEntity(i);
-				++extra;
-			}
-		}
-		CHECK(own == own_count);
-		CHECK(own_count == 300 ? extra == 0 : extra > 0 && own + extra < 256);
-	}
-	// Effects that the player can't see stay only for the camera.
-	const auto effect = std::make_unique<cl_entity_t>();
-	CHECK(!camera.KeepEffect(effect.get()));
-	effect->model = &model;
-	effect->angles[1] = 30;
-	CHECK(camera.WantsEffects() && camera.KeepEffect(effect.get()));
-	CHECK(effect->curstate.angles[1] == 30);
-	game.visible.clear();
-	begin_frame();
-	camera.BeginView(params, false);
-	camera.EndPlayerView(params);
-	CHECK(game.visible.empty());
-	camera.BeginView(params, false);
-	CHECK((game.visible == std::vector<std::pair<int, cl_entity_t*>>{ { ET_NORMAL, effect.get() } }));
-	camera.BeginView(params, false);
-	camera.EndFrame();
-	view.far_effects = false;
-	CHECK(camera.Set(&me, &view));
-	CHECK(!camera.WantsEffects() && !camera.KeepEffect(effect.get()));
-
-	view.far_entities = false;
-	CHECK(camera.Set(&me, &view));
-	CHECK(!camera.CheckEntity(1, false, player_set));
-	CHECK(!camera.CheckEntity(7, false, player_set));
-
-	// Another plugin can use it after it's removed.
-	CHECK(camera.Set(&me, nullptr));
-	CHECK(camera.Set(&other, &view));
-}
-
-static void TestCamera()
-{
-	Game game;
-	auto& engine = game.engine;
-	game.Copy("camera");
-	game.manager->SetEnabled(true);
-	game.Hud();
-	CHECK(game.manager->AnyLoaded() && !engine.camera_owner);
-
-	engine.view_angles = { 10, 90, 5 };
-	game.manager->OnCommand({ "bxt_camera_place" });
-	CHECK(engine.Has("bxt_camera_set 1.00 2.00 3.00 10.00 90.00"));
-	game.Hud();
-	CHECK(engine.camera_owner);
-	CHECK(engine.camera.origin.x == 1 && engine.camera.angles.y == 90 && engine.camera.angles.z == 0);
-	CHECK(engine.camera.x == 10 && engine.camera.y == 10 && engine.camera.width == 192 && engine.camera.height == 144);
-	CHECK(engine.camera.fov == 90 && engine.camera.player && engine.camera.far_entities && engine.camera.far_effects);
-
-	game.manager->OnCommand({ "bxt_camera_set", "-5", "6.5", "7", "0", "180" });
-	engine.cvars["bxt_camera_position"] = "bottomright";
-	engine.cvars["bxt_camera_size"] = "0.5";
-	engine.cvars["bxt_camera_player"] = "0";
-	engine.cvars["bxt_camera_fov"] = "1000";
-	game.Hud();
-	CHECK(engine.camera.origin.x == -5 && engine.camera.angles.y == 180);
-	CHECK(engine.camera.x == 310 && engine.camera.y == 230 && engine.camera.width == 320);
-	CHECK(!engine.camera.player && engine.camera.fov == 150);
-
-	// Wrong values don't break the plugin.
-	engine.console.clear();
-	game.manager->OnCommand({ "bxt_camera_set", "1", "x", "3" });
-	game.manager->OnCommand({ "bxt_camera_set", "nan", "1", "3", "0", "0" });
-	CHECK(engine.Has("Usage: bxt_camera_set"));
-	for (const auto size : { "nan", "0", "-1", "99", "", "inf" }) {
-		engine.cvars["bxt_camera_size"] = size;
-		game.Hud();
-	}
-	engine.cvars["bxt_camera_position"] = "nowhere";
-	game.Hud();
-	CHECK(game.manager->AnyLoaded() && engine.camera.origin.x == -5 && engine.camera.x == 0);
-
-	// It belongs to one map.
-	engine.map = "c1a1";
-	game.Hud();
-	CHECK(!engine.camera_owner);
-	engine.map = "c1a0";
-	game.Hud();
-	CHECK(engine.camera_owner);
-
-	engine.cvars["bxt_camera"] = "0";
-	game.Hud();
-	CHECK(!engine.camera_owner);
-	engine.cvars["bxt_camera"] = "1";
-	game.Hud();
-	CHECK(engine.camera_owner);
-	game.manager->OnCommand({ "bxt_camera_remove" });
-	game.Hud();
-	CHECK(!engine.camera_owner);
-
-	// Unloading the plugin removes the camera.
-	game.manager->OnCommand({ "bxt_camera_place" });
-	game.Hud();
-	CHECK(engine.camera_owner);
-	game.manager->Unload("camera");
-	CHECK(!engine.camera_owner);
-
-	CHECK(Game().Run("bxt.camera({ origin = vector.create(0, 0, 0) })").find("angles must be a vector") != std::string::npos);
 }
 
 static void TestSpeedMeter()
@@ -2104,8 +1817,6 @@ int main()
 	TestApi();
 	TestMemory();
 	TestFiles();
-	TestCameraViews();
-	TestCamera();
 	TestSpeedMeter();
 	TestTankfird();
 	TestStrafeGuide();

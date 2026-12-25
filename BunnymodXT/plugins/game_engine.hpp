@@ -1,7 +1,6 @@
 // [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
-#include "camera.hpp"
 #include "engine.hpp"
 #include "plugin.hpp"
 
@@ -23,9 +22,6 @@ namespace Plugins
 	void Restore();
 	// Unloads everything before the engine goes away.
 	void OnEngineUnload();
-
-	// The second view of the level. Does nothing until a plugin places a camera.
-	Camera& GetCamera();
 
 	// Implements the interface for the plugins using the BXT modules.
 	class GameEngine : public IEngine
@@ -68,8 +64,6 @@ namespace Plugins
 		void SetColor(const Color& color) override;
 		void SetLineWidth(float width) override;
 		void DrawVertices(Primitive primitive, const Vec3* vertices, size_t count) override;
-
-		bool SetCamera(const void* owner, const CameraView* view) override;
 
 		bool ReadMemory(uintptr_t address, void* out, size_t size) override;
 		bool Module(const std::string& name, uintptr_t& base, size_t& size) override;

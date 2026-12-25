@@ -31,11 +31,6 @@ class ClientDLL : public IHookableNameFilter
 	HOOK_DECL(void, __cdecl, CStudioModelRenderer__StudioSetupBones_Linux, void* thisptr)
 	HOOK_DECL(int, __cdecl, HUD_AddEntity, int type, cl_entity_s *ent, char *modelname)
 	HOOK_DECL(int, __cdecl, CL_IsThirdPerson)
-	// [Plugins] Added start: effects for the camera of the plugins.
-	typedef int(*_AddTempEntity) (cl_entity_t* ent);
-	typedef void(*_PlayTempEntSound) (TEMPENTITY* ent, float damp);
-	HOOK_DECL(void, __cdecl, HUD_TempEntUpdate, double frametime, double client_time, double cl_gravity, TEMPENTITY** free_list, TEMPENTITY** active_list, _AddTempEntity add_entity, _PlayTempEntSound play_sound)
-	// [Plugins] Added end.
 	HOOK_DECL(void, __fastcall, CStudioModelRenderer__StudioRenderModel, void* thisptr)
 	HOOK_DECL(void, __cdecl, CStudioModelRenderer__StudioRenderModel_Linux, void* thisptr)
 	HOOK_DECL(void, __cdecl, ScaleColors, int* r, int* g, int* b, int a)
