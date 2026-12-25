@@ -6,6 +6,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <thread>
 
 #include "../../BunnymodXT/plugins/engine.hpp"
 #include "../../BunnymodXT/plugins/manager.hpp"
@@ -448,6 +449,99 @@ static void TestRemembering()
 	game.Write("settings.json", "{ nope");
 	restart();
 	CHECK(!game.manager->IsEnabled());
+}
+
+static void TestVariables()
+{
+	Game game;
+	auto& engine = game.engine;
+	const auto restart = [&] {
+		game.manager->OnEngineUnload();
+		engine.cvars.clear();
+		engine.commands.clear();
+		engine.console.clear();
+		game.manager = std::make_unique<Manager>(engine, game.folder);
+		game.manager->Restore();
+	};
+	const auto settings = [&](const std::string& name) {
+		std::string text;
+		return ReadFile(game.folder / name / "settings.json", text) ? text : std::string("none");
+	};
+
+	game.Write("a/main.lua", "local x = bxt.cvar('bxt_x', 1) bxt.cvar('bxt_y', 'text') print('x is', x:string())");
+	game.Write("b/main.lua", "bxt.cvar('bxt_z', 0)");
+	game.manager->SetEnabled(true);
+	game.manager->Dispatch(Event::FRAME);
+	CHECK(settings("a") == "none");
+
+	// Only the changed values are saved, and only for the plugin with the variable.
+	engine.cvars["bxt_x"] = "5";
+	restart();
+	CHECK(engine.cvars["bxt_x"] == "5" && engine.cvars["bxt_y"] == "text");
+	CHECK(engine.Has("x is 5"));
+	CHECK(settings("a").find("\"bxt_x\": \"5\"") != std::string::npos && settings("a").find("bxt_y") == std::string::npos);
+	CHECK(settings("b") == "none");
+
+	// Quotes and so on. Changing it back to the default forgets it.
+	engine.cvars["bxt_y"] = "a \"b\" \\ c";
+	engine.cvars["bxt_x"] = "1";
+	restart();
+	CHECK(engine.cvars["bxt_x"] == "1" && engine.cvars["bxt_y"] == "a \"b\" \\ c");
+	CHECK(settings("a").find("bxt_x") == std::string::npos);
+
+	// Unloading and reloading doesn't change the values.
+	engine.cvars["bxt_x"] = "7";
+	CHECK(game.manager->Load("a"));
+	CHECK(engine.cvars["bxt_x"] == "7");
+	CHECK(game.manager->Unload("a"));
+	restart();
+	CHECK(game.manager->Load("a"));
+	CHECK(engine.cvars["bxt_x"] == "7");
+
+	// It's also saved while playing, once a second.
+	game.manager->Dispatch(Event::FRAME);
+	engine.cvars["bxt_x"] = "8";
+	std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+	game.manager->Dispatch(Event::FRAME);
+	CHECK(settings("a").find("\"8\"") != std::string::npos);
+
+	// Resetting one plugin doesn't touch the others.
+	engine.cvars["bxt_z"] = "3";
+	game.manager->Reset("A");
+	CHECK(engine.Has("The variables of a have their default values again."));
+	CHECK(engine.cvars["bxt_x"] == "1" && engine.cvars["bxt_y"] == "text" && engine.cvars["bxt_z"] == "3");
+	CHECK(settings("a") == "none");
+	restart();
+	CHECK(engine.cvars["bxt_x"] == "1" && engine.cvars["bxt_z"] == "3");
+
+	// Resetting a plugin that isn't loaded.
+	CHECK(game.manager->Unload("b"));
+	CHECK(settings("b") != "none");
+	game.manager->Reset("b");
+	CHECK(settings("b") == "none");
+	CHECK(game.manager->Load("b"));
+	CHECK(engine.cvars["bxt_z"] == "0");
+	game.manager->Reset("nope");
+	CHECK(engine.Has("There's no plugin nope"));
+
+	// Another plugin with the same variable has its own value.
+	engine.cvars["bxt_z"] = "4";
+	game.Write("c/main.lua", "bxt.cvar('bxt_z', 9)");
+	CHECK(game.manager->Unload("b"));
+	CHECK(game.manager->Load("c"));
+	CHECK(engine.cvars["bxt_z"] == "9");
+	CHECK(game.manager->Unload("c"));
+	CHECK(game.manager->Load("b"));
+	CHECK(engine.cvars["bxt_z"] == "4");
+
+	// A plugin with an error keeps its settings, and a broken file doesn't stop the plugin.
+	game.Write("b/main.lua", "error('oops')");
+	CHECK(!game.manager->Load("b"));
+	CHECK(settings("b").find("\"4\"") != std::string::npos);
+	game.Write("a/settings.json", "{ nope");
+	restart();
+	CHECK(engine.Has("Couldn't read the settings of a"));
+	CHECK(engine.cvars["bxt_x"] == "1");
 }
 
 static void TestConflicts()
@@ -1608,6 +1702,7 @@ int main()
 {
 	TestManager();
 	TestRemembering();
+	TestVariables();
 	TestConflicts();
 	TestSandbox();
 	TestApi();

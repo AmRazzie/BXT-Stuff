@@ -12,9 +12,12 @@
 | `bxt_plugins_enable 0` | Unloads everything and turns plugins off. |
 | `bxt_plugin_load <name>` | Loads one plugin, or reloads it after a change to its files. It stays loaded until you unload it. |
 | `bxt_plugin_unload <name>` | Unloads one plugin. It stays unloaded until you load it again. |
+| `bxt_plugin_reset <name>` | Sets all variables of one plugin to their default values. |
 | `bxt_plugin_list` | Shows the plugins, whether they are loaded, and their errors. |
 
 All of this is remembered after restarting the game, in `bxt_plugins/settings.json`. New plugins in the folder are loaded the next time the game starts. If a plugin crashes the game at startup and you can't turn it off, delete its folder or `settings.json`.
+
+The variables of the plugins are remembered too. The ones that aren't at their default values are in `settings.json` in the folder of each plugin, so keep that file when you update a plugin. Values from your config files are applied after it.
 
 Plugins work with `sv_cheats 0`. Demos record which plugins were loaded. **Only use plugins from people you trust**, especially native ones, which can do anything on your computer.
 
@@ -71,7 +74,7 @@ Positions, velocities and angles are Luau [vectors](https://luau.org/library#vec
 | `bxt.print(...)`, `print(...)` | Prints to the console. |
 | `bxt.run(text)` | Runs a console command after the current ones. |
 | `bxt.command(name, function(...))` | Adds a command. The function gets its arguments as strings. `"+name"` and `"-name"` also work. |
-| `bxt.cvar(name, default)` | Adds a variable with `:bool()`, `:number()`, `:int()`, `:string()` and `:set(value)`. |
+| `bxt.cvar(name, default)` | Adds a variable, which is remembered after restarting the game, with `:bool()`, `:number()`, `:int()`, `:string()` and `:set(value)`. |
 | `bxt.getcvar(name)` | The value of any variable in the game as a string, or `nil`. |
 | `bxt.append_text(name, text)` | Adds text to the end of `name.txt` in the plugin's folder. Needs API 2. |
 | `bxt.date()` | The date and time of the computer, such as `2026-01-31 18:30:00`. Needs API 2. |

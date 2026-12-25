@@ -5792,6 +5792,16 @@ struct HwDLL::Cmd_BXT_Plugin_Unload
 	}
 };
 
+struct HwDLL::Cmd_BXT_Plugin_Reset
+{
+	USAGE("Usage: bxt_plugin_reset <plugin name>\n Sets all variables of a plugin to their default values.\n");
+
+	static void handler(const char* name)
+	{
+		Plugins::GetManager().Reset(name);
+	}
+};
+
 struct HwDLL::Cmd_BXT_Plugin_List
 {
 	NO_USAGE();
@@ -6036,10 +6046,11 @@ void HwDLL::RegisterCVarsAndCommandsIfNeeded()
 	wrapper::Add<Cmd_BXT_Splits_Place_Down, Handler<>, Handler<const char*>>("+bxt_splits_place");
 	wrapper::Add<Cmd_BXT_Splits_Place_Up, Handler<>, Handler<const char*>>("-bxt_splits_place");
 	wrapper::Add<Cmd_BXT_Enable_Big_Map, Handler<>>("bxt_enable_big_map");
-	// [Plugins] Added the four commands below.
+	// [Plugins] Added the five commands below.
 	wrapper::Add<Cmd_BXT_Plugins_Enable, Handler<>, Handler<int>>("bxt_plugins_enable");
 	wrapper::Add<Cmd_BXT_Plugin_Load, Handler<const char*>>("bxt_plugin_load");
 	wrapper::Add<Cmd_BXT_Plugin_Unload, Handler<const char*>>("bxt_plugin_unload");
+	wrapper::Add<Cmd_BXT_Plugin_Reset, Handler<const char*>>("bxt_plugin_reset");
 	wrapper::Add<Cmd_BXT_Plugin_List, Handler<>>("bxt_plugin_list");
 }
 

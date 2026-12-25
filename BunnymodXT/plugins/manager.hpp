@@ -1,6 +1,7 @@
 // [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -33,6 +34,8 @@ namespace Plugins
 		bool Load(const std::string& name);
 		// The plugin stays unloaded, also after restarting the game, until it's loaded with Load().
 		bool Unload(const std::string& name);
+		// Sets all variables of the plugin to their default values.
+		void Reset(const std::string& name);
 		void PrintList();
 		bool AnyLoaded() const { return !entries.empty(); }
 
@@ -68,6 +71,15 @@ namespace Plugins
 			std::unique_ptr<Plugin> plugin;
 			bool loaded = false; // Whether it has finished loading.
 			bool failed = false;
+
+			struct Variable
+			{
+				CVar* cvar;
+				std::string default_value;
+			};
+			std::map<std::string, Variable> variables; // By name.
+			std::map<std::string, std::string> saved; // Changed values from the plugin's settings file, by name.
+			bool save_failed = false;
 		};
 		struct Command
 		{
@@ -100,6 +112,9 @@ namespace Plugins
 		Entry* Find(const std::string& name);
 		void UnloadAll();
 		void Print(const std::string& text);
+		// Every plugin has a file in its folder with the variables that aren't at their default values.
+		void ReadVariables(Entry& entry);
+		void SaveVariables(Entry& entry);
 		void ReadSettings();
 		void SaveSettings(bool enable_next_time);
 
@@ -113,6 +128,10 @@ namespace Plugins
 		std::vector<std::unique_ptr<Entry>> entries;
 		std::unordered_map<std::string, Command> commands; // By lowercase name.
 		std::unordered_map<std::string, Plugin*> names; // Lowercase names of the commands and variables in use.
+		// Which plugin the value of a variable comes from, by lowercase name. Variables stay in the engine with their
+		// values after the plugin is unloaded.
+		std::unordered_map<std::string, std::string> value_owners;
+		std::chrono::steady_clock::time_point last_save;
 		std::unique_ptr<Conflict> new_conflict; // From the plugin that is running now.
 		std::vector<Conflict> conflicts; // The player is asked about the first one.
 		bool choices_registered = false;
