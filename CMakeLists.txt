@@ -193,6 +193,7 @@ set (HEADER_FILES
 	BunnymodXT/plugins/bxt_plugin.h
 	BunnymodXT/plugins/engine.hpp
 	BunnymodXT/plugins/game_engine.hpp
+	BunnymodXT/plugins/hook_points.hpp
 	BunnymodXT/plugins/manager.hpp
 	BunnymodXT/plugins/native_plugin.hpp
 	BunnymodXT/plugins/plugin.hpp
@@ -227,6 +228,7 @@ set (SOURCE_FILES
 	BunnymodXT/helper_functions.cpp
 	# [Plugins] Added start: the code of the plugin system.
 	BunnymodXT/plugins/game_engine.cpp
+	BunnymodXT/plugins/hook_points.cpp
 	BunnymodXT/plugins/manager.cpp
 	BunnymodXT/plugins/native_plugin.cpp
 	BunnymodXT/plugins/plugin.cpp

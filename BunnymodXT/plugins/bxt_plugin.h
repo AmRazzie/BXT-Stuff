@@ -37,7 +37,7 @@ extern "C" {
 #endif
 
 /* Functions are only ever added to the end of bxt_api, and the version increases when that happens. */
-#define BXT_PLUGIN_API_VERSION 2
+#define BXT_PLUGIN_API_VERSION 3
 
 typedef struct bxt_plugin bxt_plugin;
 typedef struct bxt_cvar bxt_cvar;
@@ -134,6 +134,15 @@ typedef struct bxt_api
 	 * "player": edict_t*, only while a server is running.
 	 * "playermove": playermove_t* of the server library, only while a server is running.
 	 * "world_graph": CGraph*, only after the server has loaded the node graph.
+	 * Since version 3, also these variables of the engine. Some of them aren't found in every version of the game:
+	 * "engine:studio": engine_studio_api_t*.
+	 * "engine:movevars": movevars_t*.
+	 * "engine:scr_fov_value": float*, the field of view.
+	 * "engine:host_frametime": double*.
+	 * "engine:demorecording", "engine:demoplayback": int*.
+	 * "engine:cvar_vars": cvar_t**, the list of all variables.
+	 * "engine:cls", "engine:cl", "engine:svs", "engine:sv": client_static_t*, client_state_t*, server_static_t* and
+	 * server_t*. Their layout depends on the version of the game.
 	 */
 	void* (BXT_CALL *get_interface)(bxt_plugin* plugin, const char* name);
 
@@ -155,6 +164,32 @@ typedef struct bxt_api
 
 	/* The build of the game's engine, for example 6153, or 0 if it's not known. */
 	int (BXT_CALL *build_number)(bxt_plugin* plugin);
+
+	/* The functions below were added in version 3. */
+
+	/*
+	 * Puts the detour in front of a function that Bunnymod XT hooks. This is the way to use those functions, because
+	 * hook() can't. Bunnymod XT finds them in each version of the game, so the plugin doesn't need patterns.
+	 *
+	 * The name has the module and the function: "client:V_CalcRefdef", "engine:R_Clear", "server:PM_Move". The names
+	 * are the ones in HOOK_DECL in BunnymodXT/modules. The detour needs the same parameters and calling convention as
+	 * there: __cdecl, or __fastcall for the functions of game classes on Windows.
+	 *
+	 * Call next to run Bunnymod XT's code and the game's function, or don't call it to skip both. It's a variable of
+	 * the plugin, and it changes when other plugins hook the same function, so don't copy its value.
+	 *
+	 * Can be used before the game's libraries are loaded, and stays after they are loaded again. It's undone when the
+	 * plugin is unloaded. Don't unload the plugin from a detour. Returns 0 if Bunnymod XT has no such hook, or if the
+	 * plugin already has a detour for it. A detour is never called if the function isn't found in this version of the
+	 * game, see game_function().
+	 */
+	int (BXT_CALL *hook_bxt)(bxt_plugin* plugin, const char* name, void* detour, void** next);
+	int (BXT_CALL *unhook_bxt)(bxt_plugin* plugin, const char* name);
+	/*
+	 * The game's own function, without Bunnymod XT's code and other plugins. Returns NULL if it wasn't found in this
+	 * version of the game, or if the library with it isn't loaded yet. Get it again after every map load.
+	 */
+	void* (BXT_CALL *game_function)(bxt_plugin* plugin, const char* name);
 } bxt_api;
 
 typedef int (BXT_CALL *bxt_plugin_main_fn)(const bxt_api* api, bxt_plugin* plugin);

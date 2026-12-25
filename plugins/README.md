@@ -60,7 +60,7 @@ Commands and variables have the same name in the console as in the script, so fe
 
 If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't start programs, and the only files they can write are text files in their own folder.
 
-The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `2`:
+The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `3`:
 
 ```json
 { "version": "1.0", "author": "You", "description": "What it does.", "api": 1 }
@@ -157,5 +157,13 @@ For debugging tools. Addresses differ between game versions, so check `bxt.build
 ## Writing a native plugin
 
 For things that scripts can't do, a plugin can be a 32-bit library: `plugin.dll` for Windows, `plugin.so` for Linux. The interface is in [`bxt_plugin.h`](../BunnymodXT/plugins/bxt_plugin.h), and [`native-example`](native-example/plugin.cpp) is a complete plugin. A mistake in a native plugin can crash the game.
+
+Native plugins can add features to the game without a new version of Bunnymod XT:
+
+- `hook_bxt` puts the plugin's function in front of any function that Bunnymod XT hooks, such as `client:V_CalcRefdef` or `server:AddToFullPack`. The names are the ones in `HOOK_DECL` in the [modules](../BunnymodXT/modules). Bunnymod XT has already found these functions in each version of the game.
+- `game_function` gives the game's own function. It returns `NULL` if the function isn't found in this version of the game, so check it before relying on a hook, and tell the player what doesn't work.
+- `hook` is for other functions, which the plugin has to find itself with `find_pattern` or `symbol`.
+
+The first two need API 3. More plugins of this kind are in [BXT-Plugins](https://github.com/AmRazzie/BXT-Plugins).
 
 Libraries written in Go can't be unloaded, so the game has to be restarted to update them.

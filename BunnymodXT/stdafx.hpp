@@ -91,6 +91,10 @@ using std::ptrdiff_t;
 #include "HLSDK/engine/cdll_int.h"
 #include "HLSDK/engine/client.h"
 
+// [Plugins] Added start: lets the plugins use every hook that is made with the macros below.
+#include "plugins/hook_points.hpp"
+// [Plugins] Added end.
+
 #ifndef M_PI
 const double M_PI = 3.14159265358979323846;
 #endif
@@ -113,6 +117,9 @@ const double M_PI = 3.14159265358979323846;
 			_PM_PlayerMove ORIG_PlayerMove;
 */
 #define HOOK_DECL(ret, call, name, ...) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DECL(ret, call, name, __VA_ARGS__) \
+	/* [Plugins] Added end. */ \
 	public: \
 		static ret call HOOKED_##name(__VA_ARGS__); \
 		ret HOOKED_##name##_Func(__VA_ARGS__); \
@@ -142,79 +149,157 @@ const double M_PI = 3.14159265358979323846;
 */
 
 #define HOOK_DEF_0(class, ret, call, name) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (), ()) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name() { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, ()) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(); \
 	} \
 	ret class::HOOKED_##name##_Func()
 
 #define HOOK_DEF_1(class, ret, call, name, t1, n1) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1), (n1)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1)
 
 #define HOOK_DEF_2(class, ret, call, name, t1, n1, t2, n2) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2), (n1, n2)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2)
 
 #define HOOK_DEF_3(class, ret, call, name, t1, n1, t2, n2, t3, n3) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3), (n1, n2, n3)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3)
 
 #define HOOK_DEF_4(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4), (n1, n2, n3, n4)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4)
 
 #define HOOK_DEF_5(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5), (n1, n2, n3, n4, n5)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5)
 
 #define HOOK_DEF_6(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6), (n1, n2, n3, n4, n5, n6)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6)
 
 #define HOOK_DEF_7(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7), (n1, n2, n3, n4, n5, n6, n7)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7)
 
 #define HOOK_DEF_8(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7, t8, n8) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8), (n1, n2, n3, n4, n5, n6, n7, n8)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7, n8)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7, n8); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8)
 
 #define HOOK_DEF_10(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7, t8, n8, t9, n9, t10, n10) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10), (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7, n8, n9, n10); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10)
 
 #define HOOK_DEF_11(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7, t8, n8, t9, n9, t10, n10, t11, n11) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11), (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11)
 
 #define HOOK_DEF_12(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7, t8, n8, t9, n9, t10, n10, t11, n11, t12, n12) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12), (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12)
 
 #define HOOK_DEF_13(class, ret, call, name, t1, n1, t2, n2, t3, n3, t4, n4, t5, n5, t6, n6, t7, n7, t8, n8, t9, n9, t10, n10, t11, n11, t12, n12, t13, n13) \
+	/* [Plugins] Added start: the functions for the plugins. */ \
+	PLUGINS_HOOK_DEF(class, ret, call, name, (t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12, t13 n13), (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13)) \
+	/* [Plugins] Added end. */ \
 	ret call class::HOOKED_##name(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12, t13 n13) { \
+		/* [Plugins] Added start: a plugin can replace the function. */ \
+		PLUGINS_HOOK_CALL(class, name, (n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13)) \
+		/* [Plugins] Added end. */ \
 		return class::GetInstance().HOOKED_##name##_Func(n1, n2, n3, n4, n5, n6, n7, n8, n9, n10, n11, n12, n13); \
 	} \
 	ret class::HOOKED_##name##_Func(t1 n1, t2 n2, t3 n3, t4 n4, t5 n5, t6 n6, t7 n7, t8 n8, t9 n9, t10 n10, t11 n11, t12 n12, t13 n13)

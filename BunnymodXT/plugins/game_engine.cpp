@@ -19,6 +19,27 @@
 #include "game_engine.hpp"
 #include "manager.hpp"
 
+void* HwDLL::GetPluginVariable(const std::string& name) const
+{
+	const std::pair<const char*, void*> variables[] = {
+		{ "studio", pEngStudio },
+		{ "movevars", movevars },
+		{ "scr_fov_value", scr_fov_value },
+		{ "host_frametime", host_frametime },
+		{ "demorecording", demorecording },
+		{ "demoplayback", demoplayback },
+		{ "cvar_vars", cvar_vars },
+		{ "cls", cls },
+		{ "cl", pcl },
+		{ "svs", svs },
+		{ "sv", psv },
+	};
+	for (const auto& variable : variables)
+		if (name == variable.first)
+			return variable.second;
+	return nullptr;
+}
+
 namespace Plugins
 {
 	namespace
@@ -603,6 +624,8 @@ namespace Plugins
 			return hw.ppGlobals;
 		if (name == "world_graph")
 			return ServerDLL::GetInstance().WorldGraph;
+		if (name.compare(0, 7, "engine:") == 0)
+			return hw.GetPluginVariable(name.substr(7));
 
 		if (!ServerActive())
 			return nullptr;
