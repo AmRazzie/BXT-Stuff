@@ -164,6 +164,6 @@ Native plugins can add features to the game without a new version of Bunnymod XT
 - `game_function` gives the game's own function. It returns `NULL` if the function isn't found in this version of the game, so check it before relying on a hook, and tell the player what doesn't work.
 - `hook` is for other functions, which the plugin has to find itself with `find_pattern` or `symbol`.
 
-The first two need API 3. More plugins of this kind are in [BXT-Plugins](https://github.com/AmRazzie/BXT-Plugins).
+The first two need API 3.
 
 Libraries written in Go can't be unloaded, so the game has to be restarted to update them.
