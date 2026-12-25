@@ -138,6 +138,7 @@ In the `"world"` event:
 | `fov` | Horizontal field of view from 10 to 150, `90` by default. |
 | `player` | Whether it shows the player, `true` by default. |
 | `far_entities` | Whether it shows entities outside the player's PVS, `true` by default. |
+| `far_effects` | The same for effects such as explosions, `true` by default. |
 
 The `"world"` event only draws in the player's view.
 

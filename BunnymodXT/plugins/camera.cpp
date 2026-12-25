@@ -268,6 +268,17 @@ namespace Plugins
 			kept.push_back(value);
 	}
 
+	bool Camera::KeepEffect(cl_entity_t* entity)
+	{
+		if (!WantsEffects() || !entity->model)
+			return false;
+		// The engine does this for the effects that it accepts.
+		entity->curstate.angles = entity->angles;
+		entity->latched.prevangles = entity->angles;
+		KeepForCamera(ET_NORMAL, entity);
+		return true;
+	}
+
 	void Camera::ForgetEntities()
 	{
 		kept.clear();

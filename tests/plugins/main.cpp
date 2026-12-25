@@ -1122,6 +1122,26 @@ static void TestCameraViews()
 		CHECK(own == own_count);
 		CHECK(own_count == 300 ? extra == 0 : extra > 0 && own + extra < 256);
 	}
+	// Effects that the player can't see stay only for the camera.
+	const auto effect = std::make_unique<cl_entity_t>();
+	CHECK(!camera.KeepEffect(effect.get()));
+	effect->model = &model;
+	effect->angles[1] = 30;
+	CHECK(camera.WantsEffects() && camera.KeepEffect(effect.get()));
+	CHECK(effect->curstate.angles[1] == 30);
+	game.visible.clear();
+	begin_frame();
+	camera.BeginView(params, false);
+	camera.EndPlayerView(params);
+	CHECK(game.visible.empty());
+	camera.BeginView(params, false);
+	CHECK((game.visible == std::vector<std::pair<int, cl_entity_t*>>{ { ET_NORMAL, effect.get() } }));
+	camera.BeginView(params, false);
+	camera.EndFrame();
+	view.far_effects = false;
+	CHECK(camera.Set(&me, &view));
+	CHECK(!camera.WantsEffects() && !camera.KeepEffect(effect.get()));
+
 	view.far_entities = false;
 	CHECK(camera.Set(&me, &view));
 	CHECK(!camera.CheckEntity(1, false, player_set));
@@ -1148,7 +1168,7 @@ static void TestCamera()
 	CHECK(engine.camera_owner);
 	CHECK(engine.camera.origin.x == 1 && engine.camera.angles.y == 90 && engine.camera.angles.z == 0);
 	CHECK(engine.camera.x == 10 && engine.camera.y == 10 && engine.camera.width == 192 && engine.camera.height == 144);
-	CHECK(engine.camera.fov == 90 && engine.camera.player && engine.camera.far_entities);
+	CHECK(engine.camera.fov == 90 && engine.camera.player && engine.camera.far_entities && engine.camera.far_effects);
 
 	game.manager->OnCommand({ "bxt_camera_set", "-5", "6.5", "7", "0", "180" });
 	engine.cvars["bxt_camera_position"] = "bottomright";

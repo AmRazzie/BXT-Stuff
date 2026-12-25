@@ -152,6 +152,7 @@ namespace Plugins
 		float fov = 90; // Horizontal.
 		bool player = true; // Whether it shows the player.
 		bool far_entities = true; // Whether it shows entities that the player's position can't see.
+		bool far_effects = true; // The same for effects, such as explosions and smoke.
 	};
 
 	class CVar;

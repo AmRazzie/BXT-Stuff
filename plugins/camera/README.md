@@ -24,13 +24,14 @@ Every map has its own camera. It stays when you load a save or come back to the 
 | `bxt_camera_fov` | `90` | Field of view of the camera, from `10` to `150`. |
 | `bxt_camera_player` | `1` | Whether the camera shows you. |
 | `bxt_camera_far_entities` | `1` | Whether the camera shows entities outside the area you could see from your position. |
+| `bxt_camera_far_effects` | `1` | The same for effects, such as explosions, smoke and sparks. |
 
 ## Good to know
 
 - The game draws the level twice, so the FPS is lower while the picture is shown. A smaller picture helps a little.
 - Your own view doesn't get the far entities, and the server's monsters don't notice the camera. The game can only send 256 entities at once. Yours come first, so in places with very many the camera may miss some.
 - Demos recorded with the camera also have the far entities in them, so they are bigger. While you play a demo, the camera can only show what's in it.
-- Explosions, sparks and other short effects far away from you may be missing, because the game only sends them to players nearby.
+- On a multiplayer server, far effects may still be missing, because the server only sends them to players nearby.
 - Particles can move faster while the picture is shown, because the game moves them each time it draws them. This only affects how they look.
 - The camera doesn't show what Bunnymod XT and other plugins draw in the world, such as triggers.
 - Drawing twice can use more of the game's random numbers, so don't use the camera while making or playing a TAS.

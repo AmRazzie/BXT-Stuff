@@ -80,6 +80,10 @@ namespace Plugins
 		// don't always hide it, for example behind the sky.
 		bool IsOnlyForCamera(int type, const cl_entity_s* entity) const;
 		void KeepForCamera(int type, cl_entity_s* entity);
+		// Effects such as explosions exist only in the client, which removes them when the player can't see them. Keeping
+		// one makes it stay for the camera. Returns false if it can't be drawn.
+		bool WantsEffects() const { return active && view.far_effects; }
+		bool KeepEffect(cl_entity_s* entity);
 		// The entities of the last map don't exist anymore.
 		void ForgetEntities();
 

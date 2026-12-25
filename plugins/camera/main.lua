@@ -7,6 +7,7 @@ local position = bxt.cvar("bxt_camera_position", "topleft")
 local fov = bxt.cvar("bxt_camera_fov", "90")
 local show_player = bxt.cvar("bxt_camera_player", "1")
 local far_entities = bxt.cvar("bxt_camera_far_entities", "1")
+local far_effects = bxt.cvar("bxt_camera_far_effects", "1")
 
 local MARGIN = 10
 
@@ -95,6 +96,7 @@ bxt.on("hud", function(hud)
 		fov = clamp(fov:number(), 10, 150),
 		player = show_player:bool(),
 		far_entities = far_entities:bool(),
+		far_effects = far_effects:bool(),
 	})
 	if not ok and not taken then
 		print("Another plugin is using the camera, so this one can't be shown.")

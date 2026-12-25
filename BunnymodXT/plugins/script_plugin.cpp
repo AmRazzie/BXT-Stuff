@@ -710,7 +710,7 @@ namespace Plugins
 			return value;
 		}
 
-		// bxt.camera({ origin, angles, x, y, width, height [, fov, player, far_entities] }), or nil to remove it.
+		// bxt.camera({ origin, angles, x, y, width, height [, fov, player, far_entities, far_effects] }), or nil to remove it.
 		static int SetCamera(lua_State* L)
 		{
 			auto& engine = Engine(L);
@@ -731,7 +731,7 @@ namespace Plugins
 			view.height = static_cast<int>(NumberOption(L, 1, "height", 0, screen.height - view.y, nullptr));
 			const double default_fov = view.fov;
 			view.fov = static_cast<float>(NumberOption(L, 1, "fov", 10, 150, &default_fov));
-			const std::pair<const char*, bool*> options[] = { { "player", &view.player }, { "far_entities", &view.far_entities } };
+			const std::pair<const char*, bool*> options[] = { { "player", &view.player }, { "far_entities", &view.far_entities }, { "far_effects", &view.far_effects } };
 			for (const auto& option : options) {
 				lua_getfield(L, 1, option.first);
 				if (!lua_isnil(L, -1))
