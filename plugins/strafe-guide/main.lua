@@ -3,6 +3,8 @@
 -- The game moves the player once per frame. After each move this script reads the player from the server, and
 -- compares the speed that the move could gain with the speed that the best angle would have gained.
 
+local stats = require("stats")
+
 local strafe_enabled = bxt.cvar("bxt_hud_strafe_guide", "1")
 local strafe_offset = bxt.cvar("bxt_hud_strafe_guide_offset", "")
 local strafe_anchor = bxt.cvar("bxt_hud_strafe_guide_anchor", "0.5 0.5")
@@ -11,6 +13,14 @@ local strafe_good = bxt.cvar("bxt_hud_strafe_guide_good", "70")
 local jump_enabled = bxt.cvar("bxt_hud_jump_guide", "1")
 local jump_offset = bxt.cvar("bxt_hud_jump_guide_offset", "")
 local jump_anchor = bxt.cvar("bxt_hud_jump_guide_anchor", "0.5 0.5")
+
+local scroll_enabled = bxt.cvar("bxt_hud_scroll_guide", "1")
+local scroll_offset = bxt.cvar("bxt_hud_scroll_guide_offset", "")
+local scroll_anchor = bxt.cvar("bxt_hud_scroll_guide_anchor", "0.5 0.5")
+local scroll_slow = bxt.cvar("bxt_hud_scroll_guide_slow", "25")
+
+-- 1 prints the stats when the BXT timer stops, 2 also saves them.
+local stats_auto = bxt.cvar("bxt_strafe_guide_stats_auto", "0")
 
 -- From in_buttons.h and const.h.
 local IN_JUMP, IN_DUCK, IN_FORWARD, IN_BACK = 2, 4, 8, 16
@@ -30,6 +40,12 @@ local EARLY_TIME = 0.25 -- A jump press longer than this before the landing wasn
 local MAX_GROUND_TIME = 0.5 -- After this long on the ground, a jump isn't a part of a bunnyhop.
 local JUMP_SHOW_TIME = 2
 
+local SCROLL_GAP = 0.15 -- Seconds without a press that end a scroll.
+local MIN_SCROLL_PRESSES = 3
+local MAX_PRESS_TIME = 0.05 -- Longer presses than this are from a key, not from the wheel.
+local MAX_IGNORED = 0.25 -- The part of the presses that can be ignored before the scroll is too fast.
+local SCROLL_SHOW_TIME = 2
+
 local GREEN, YELLOW, RED = { 80, 255, 80 }, { 255, 210, 0 }, { 255, 80, 80 }
 
 local last -- The player after the previous move.
@@ -44,6 +60,8 @@ local ground_frames, ground_time -- Not set until the script has seen the landin
 local early_frame, early_time -- The last jump press in the air.
 local early_by
 local jump_result
+
+local scroll, scroll_result
 
 local function has(flags, flag)
 	return bit32.band(flags, flag) ~= 0
@@ -111,9 +129,14 @@ local function reset_strafe()
 	strafe = nil
 end
 
+local function horizontal_speed(player)
+	return math.sqrt(player.velocity.x ^ 2 + player.velocity.y ^ 2)
+end
+
+-- Returns what stats.move() needs, or nil if the player isn't strafing.
 local function update_strafe(now)
 	local velocity = last.velocity
-	local speed = math.sqrt(velocity.x ^ 2 + velocity.y ^ 2)
+	local speed = horizontal_speed(last)
 	local yaw, wish_speed, sideways = wish(now)
 	if not yaw or speed < MIN_SPEED then
 		return reset_strafe()
@@ -129,14 +152,20 @@ local function update_strafe(now)
 
 	local cap = math.min(wish_speed, AIR_SPEED_CAP)
 	local accel = read_settings().airaccelerate * wish_speed * frame_time * now.friction
-	local best_angle = math.acos(math.clamp((cap - accel) / speed, 0, 1))
-	local best = speed_gain(speed, best_angle, accel, cap)
+	local function best_gain(at_speed)
+		local best_angle = math.acos(math.clamp((cap - accel) / at_speed, 0, 1))
+		return speed_gain(at_speed, best_angle, accel, cap), best_angle
+	end
+	local best, best_angle = best_gain(speed)
 	if best <= 0 then
 		return reset_strafe()
 	end
+	local gain = speed_gain(speed, angle, accel, cap)
+	local move = { gain = gain, best_gain = best_gain }
 	-- Turning much too fast loses far more speed than a good strafe gains. Without a limit,
 	-- one such frame would hide everything after it.
-	local loss = math.min(best - speed_gain(speed, angle, accel, cap), best * 2)
+	local loss = math.min(best - gain, best * 2)
+	stats.count_strafe(best, loss)
 
 	if not strafe or strafe.direction ~= direction then
 		strafe = { direction = direction, time = 0, weight = 0, best = 0, slow = 0, fast = 0, angle = 0 }
@@ -150,7 +179,7 @@ local function update_strafe(now)
 	strafe.angle = strafe.angle * keep + math.deg(angle - best_angle)
 
 	if strafe.time < MIN_STRAFE_TIME then
-		return
+		return move
 	end
 	local efficiency = 100 * (1 - (strafe.slow + strafe.fast) / strafe.best)
 	local text, color = "Good", GREEN
@@ -167,6 +196,7 @@ local function update_strafe(now)
 		color = color,
 		angle = strafe.angle / strafe.weight,
 	}
+	return move
 end
 
 local function frames(count)
@@ -181,10 +211,13 @@ local function show_timing(now, fog)
 	local late_by = fog - 1
 	local color = if fog <= 3 then YELLOW else RED
 	if fog == 1 then
+		stats.count_jump(fog, "perfect")
 		show_jump(now, "1 FOG\nPerfect", GREEN)
 	elseif early_by and early_by <= late_by then
+		stats.count_jump(fog, "early")
 		show_jump(now, `{fog} FOG\nToo early by {frames(early_by)}`, color)
 	else
+		stats.count_jump(fog, "late")
 		show_jump(now, `{fog} FOG\nToo late by {frames(late_by)}`, color)
 	end
 end
@@ -213,20 +246,24 @@ local function update_jump(now)
 					show_jump(now, `No jump\nToo early by {frames(early_by)}`, RED)
 				end
 				ground_frames = nil
+				stats.stop_hop()
 			end
 		end
 		return
 	end
 
 	if last.on_ground then
-		if ground_frames then
-			if jumping then
-				show_timing(now, ground_frames)
-			elseif has(last.buttons, IN_DUCK) and now.origin.z - last.origin.z > 10 then
-				-- Letting go of duck before the player is fully ducked moves the player 18 units up.
-				-- This needs a frame for pressing duck, so the best is 2 FOG.
-				show_jump(now, `{ground_frames} FOG\nDucktap`, if ground_frames <= 2 then GREEN else YELLOW)
-			end
+		-- Letting go of duck before the player is fully ducked moves the player 18 units up.
+		local ducktap = not jumping and has(last.buttons, IN_DUCK) and now.origin.z - last.origin.z > 10
+		if jumping or ducktap then
+			stats.takeoff(horizontal_speed(now), ducktap)
+		end
+		if ground_frames and jumping then
+			show_timing(now, ground_frames)
+		elseif ground_frames and ducktap then
+			-- This needs a frame for pressing duck, so the best is 2 FOG.
+			stats.count_ducktap()
+			show_jump(now, `{ground_frames} FOG\nDucktap`, if ground_frames <= 2 then GREEN else YELLOW)
 		end
 	elseif jumping and last.velocity.z <= 0 then
 		-- Landed and jumped within the same move, which has no friction either.
@@ -237,15 +274,56 @@ local function update_jump(now)
 	ground_frames, early_frame, early_by = nil, nil, nil
 end
 
+-- The game sends whether jump was held during each frame, and only jumps if it wasn't held in the frame before. So
+-- presses in two frames in a row look like one long press to it, and only the first of them can jump.
+local function update_scroll(now)
+	if has(now.buttons, IN_JUMP) then
+		if not has(last.buttons, IN_JUMP) then
+			scroll = scroll or { presses = 0, ignored = 0, first = now.time }
+			scroll.presses += 1
+		elseif scroll then
+			scroll.ignored += 1
+		end
+		if scroll then
+			scroll.last = now.time
+		end
+		return
+	end
+	if not scroll or now.time - scroll.last < SCROLL_GAP then
+		return
+	end
+
+	local presses, ignored = scroll.presses, scroll.ignored
+	local all, time = presses + ignored, scroll.last - scroll.first
+	scroll = nil
+	if presses < MIN_SCROLL_PRESSES or time <= 0 or all * frame_time / presses > MAX_PRESS_TIME then
+		return
+	end
+
+	local rate = (all - 1) / time
+	local text, color = "Scroll good", GREEN
+	if ignored / all > MAX_IGNORED then
+		text, color = "Scroll too fast", RED
+	elseif rate < scroll_slow:number() then
+		text, color = "Scroll too slow", YELLOW
+	end
+	text ..= string.format("\n%d per second", math.floor(rate + 0.5))
+	if ignored > 0 then
+		text ..= `, {ignored} of {all} ignored`
+	end
+	scroll_result = { time = now.time, text = text, color = color }
+end
+
 local function forget_player()
-	last = nil
+	last, scroll = nil, nil
+	stats.stop_hop()
 	ground_frames, early_frame, early_by = nil, nil, nil
 	reset_strafe()
 end
 
 local function forget_all()
 	forget_player()
-	strafe_result, jump_result, settings = nil, nil, nil
+	strafe_result, jump_result, scroll_result, settings = nil, nil, nil, nil
 end
 
 local function read_player()
@@ -268,10 +346,6 @@ local function read_player()
 end
 
 bxt.on("frame", function()
-	if not strafe_enabled:bool() and not jump_enabled:bool() then
-		return forget_all()
-	end
-
 	local now = read_player()
 	if not now then
 		return forget_player()
@@ -296,16 +370,76 @@ bxt.on("frame", function()
 	frame_time = if frame_time then frame_time + (elapsed - frame_time) * 0.2 else elapsed
 
 	-- A move that starts and ends on the ground isn't air strafing.
-	if not (last.on_ground and now.on_ground) then
-		update_strafe(now)
-	else
+	local on_ground = last.on_ground and now.on_ground
+	local strafed
+	if on_ground then
 		reset_strafe()
+	else
+		strafed = update_strafe(now)
 	end
+	stats.move(frame_time, horizontal_speed(last), horizontal_speed(now), on_ground, strafed)
 	update_jump(now)
+	if not now.on_ground then
+		stats.in_air()
+	end
+	update_scroll(now)
 	last = now
 end)
 
-bxt.on("map", forget_all)
+bxt.on("map", function(name)
+	forget_all()
+	stats.set_map(name)
+end)
+
+local function print_stats(lines)
+	bxt.print("Strafe guide: time that you could have saved")
+	for _, line in lines do
+		bxt.print(line)
+	end
+end
+
+local function save_stats(lines)
+	if not bxt.append_text then
+		bxt.print("Saving needs a newer version of Bunnymod XT.")
+		return
+	end
+	local seconds = bxt.timer()
+	local header = string.format("%s, BXT timer %d:%06.3f", bxt.date(), seconds // 60, seconds % 60)
+	bxt.append_text("stats", header .. "\n" .. table.concat(lines, "\n") .. "\n\n")
+	bxt.print(`Saved the stats to bxt_plugins/{bxt.plugin}/stats.txt.`)
+end
+
+local function stats_command(use)
+	return function()
+		local lines = stats.lines()
+		if lines then
+			use(lines)
+		else
+			bxt.print("There are no jumps or strafes yet.")
+		end
+	end
+end
+
+bxt.command("bxt_strafe_guide_stats", stats_command(print_stats))
+bxt.command("bxt_strafe_guide_stats_save", stats_command(save_stats))
+bxt.command("bxt_strafe_guide_stats_reset", function()
+	stats.reset()
+	bxt.print("The strafe guide stats were reset.")
+end)
+
+bxt.on("timer", function(change)
+	if change == "reset" then
+		stats.reset()
+	elseif change == "stop" and stats_auto:bool() then
+		local lines = stats.lines()
+		if lines then
+			print_stats(lines)
+			if stats_auto:int() >= 2 then
+				save_stats(lines)
+			end
+		end
+	end
+end)
 
 local function draw_centered(hud, x, y, text, color)
 	for line in string.gmatch(text, "[^\n]+") do
@@ -338,5 +472,10 @@ bxt.on("hud", function(hud)
 	if jump_enabled:bool() and visible(jump_result, time, JUMP_SHOW_TIME) then
 		local x, y = hud:place(0, hud.line_height * 6, jump_offset:string(), jump_anchor:string())
 		draw_centered(hud, x, y, jump_result.text, jump_result.color)
+	end
+
+	if scroll_enabled:bool() and visible(scroll_result, time, SCROLL_SHOW_TIME) then
+		local x, y = hud:place(0, hud.line_height * 9, scroll_offset:string(), scroll_anchor:string())
+		draw_centered(hud, x, y, scroll_result.text, scroll_result.color)
 	end
 end)

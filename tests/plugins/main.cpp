@@ -601,7 +601,7 @@ static void TestApi()
 		assert(not ok and string.find(err, "requires itself"), err)
 
 		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil and tonumber(bxt.getcvar("nope")) == nil)
-		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 1)
+		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 2)
 		local seconds, running = bxt.timer()
 		assert(seconds == 61.5 and running)
 
@@ -748,6 +748,26 @@ static void TestMemory()
 	CHECK(game.engine.Has("Loaded plugin test."));
 	if (!game.engine.Has("Loaded plugin test."))
 		std::cout << game.engine.console;
+}
+
+static void TestFiles()
+{
+	Game game;
+	game.Run("bxt.append_text('log', 'one\\n') bxt.append_text('log', 'two\\n') print('date ' .. bxt.date())");
+	std::string contents;
+	CHECK(ReadFile(game.folder / "test" / "log.txt", contents));
+	contents.erase(std::remove(contents.begin(), contents.end(), '\r'), contents.end());
+	CHECK(contents == "one\ntwo\n");
+	CHECK(game.engine.Has("date 20"));
+
+	for (const auto name : { "", "../log", "a/b", "a.lua", "c:x" }) {
+		game.engine.console.clear();
+		game.Run("bxt.append_text('" + std::string(name) + "', 'x')");
+		CHECK(game.engine.Has("was turned off because of an error"));
+	}
+	game.engine.console.clear();
+	game.Run("bxt.append_text('log', string.rep('x', 2e6))");
+	CHECK(game.engine.Has("the text is too long"));
 }
 
 static void TestSpeedMeter()
@@ -1179,6 +1199,145 @@ static void TestStrafeGuide()
 	std::cout << "Strafe guide: " << time.count() / 1000 << " microseconds per frame\n";
 }
 
+static void TestStrafeGuideStats()
+{
+	// Bunnyhops for some seconds and returns the distance.
+	struct Run
+	{
+		Game game;
+		FakePlayerMove player{ game };
+		double distance = 0;
+
+		Run()
+		{
+			game.Copy("strafe-guide");
+			game.manager->SetEnabled(true);
+			player.vx = 320;
+			player.Publish(0, 0);
+		}
+		void Hop(double seconds, int fog, double degrees)
+		{
+			int ground = 0;
+			for (int i = 0; i < seconds / player.dt; ++i) {
+				ground = player.on_ground ? ground + 1 : 0;
+				distance += player.Speed() * player.dt;
+				const bool jump = ground == fog;
+				if (player.on_ground && !jump)
+					player.Move(0, 0);
+				else
+					player.Strafe(1, degrees, FakePlayerMove::LEFT | (jump ? FakePlayerMove::JUMP : 0));
+			}
+		}
+		std::string Stats()
+		{
+			game.engine.console.clear();
+			game.manager->OnCommand({ "bxt_strafe_guide_stats" });
+			return game.engine.console;
+		}
+		// Reads the numbers of the first line with this map.
+		void Lost(const char* map, double& fog, double& strafes)
+		{
+			const auto text = Stats();
+			const auto at = text.find(std::string(map) + ": ");
+			fog = strafes = -1;
+			if (at != std::string::npos)
+				std::sscanf(text.c_str() + text.find('(', at), "(FOG %lf s, strafes %lf s)", &fog, &strafes);
+		}
+	};
+	double fog, strafes;
+
+	{
+		Run run;
+		CHECK(run.Stats().find("There are no jumps") != std::string::npos);
+	}
+
+	Run perfect;
+	perfect.Hop(5, 1, 0);
+	perfect.Lost("c1a0", fog, strafes);
+	CHECK(fog >= 0 && fog < 0.02 && strafes >= 0 && strafes < 0.02);
+	CHECK(perfect.Stats().find("100% with 1 FOG, average 1.0 FOG, 0 too early, 0 too late, strafes 100%") != std::string::npos);
+
+	// Compares the estimate with a perfect run which needs less time for the same distance.
+	const auto real_loss = [](double seconds, double distance) {
+		Run run;
+		int moves = 0;
+		int ground = 0;
+		while (run.distance < distance) {
+			ground = run.player.on_ground ? ground + 1 : 0;
+			run.distance += run.player.Speed() * run.player.dt;
+			run.player.Strafe(1, 0, FakePlayerMove::LEFT | (ground == 1 ? FakePlayerMove::JUMP : 0));
+			++moves;
+		}
+		return seconds - moves * run.player.dt;
+	};
+
+	Run bad_fog;
+	bad_fog.Hop(5, 4, 0);
+	bad_fog.Lost("c1a0", fog, strafes);
+	double real = real_loss(5, bad_fog.distance);
+	std::cout << "Bad FOG: estimated " << fog << " + " << strafes << ", real " << real << "\n";
+	CHECK(real > 0.2 && std::fabs(fog - real) < real * 0.35 && strafes < 0.05);
+
+	Run bad_strafes;
+	bad_strafes.Hop(5, 1, -2);
+	bad_strafes.Lost("c1a0", fog, strafes);
+	real = real_loss(5, bad_strafes.distance);
+	std::cout << "Bad strafes: estimated " << fog << " + " << strafes << ", real " << real << "\n";
+	CHECK(real > 0.2 && std::fabs(strafes - real) < real * 0.35 && fog < 0.05);
+
+	// Stopping isn't lost time.
+	Run stop;
+	stop.Hop(2, 1, 0);
+	for (int i = 0; i < 300; ++i)
+		stop.player.Move(0, 0);
+	stop.Lost("c1a0", fog, strafes);
+	CHECK(fog < 0.02 && strafes < 0.02);
+
+	// Another map, the total, saving and the timer.
+	auto& game = bad_fog.game;
+	game.manager->Dispatch(Event::MAP, "c1a1");
+	bad_fog.player.Publish(0, 0);
+	bad_fog.Hop(3, 3, 0);
+	const auto text = bad_fog.Stats();
+	CHECK(text.find("c1a0: ") < text.find("c1a1: ") && text.find("c1a1: ") < text.find("All maps: "));
+	std::cout << text;
+	std::string file;
+	const auto path = game.folder / "strafe-guide" / "stats.txt";
+	game.engine.console.clear();
+	game.manager->Dispatch(Event::TIMER, "stop");
+	CHECK(game.engine.console.empty());
+	game.engine.cvars["bxt_strafe_guide_stats_auto"] = "1";
+	game.manager->Dispatch(Event::TIMER, "stop");
+	CHECK(game.engine.Has("All maps: ") && !ReadFile(path, file));
+	game.engine.cvars["bxt_strafe_guide_stats_auto"] = "2";
+	game.manager->Dispatch(Event::TIMER, "stop");
+	CHECK(ReadFile(path, file) && file.find("BXT timer 1:01.500") != std::string::npos && file.find("All maps: ") != std::string::npos);
+	game.manager->Dispatch(Event::TIMER, "reset");
+	CHECK(bad_fog.Stats().find("There are no jumps") != std::string::npos);
+	CHECK(game.manager->AnyLoaded());
+
+	// Scrolling: presses every this many frames.
+	const auto scroll = [](int every, int count, int length = 1) {
+		Run run;
+		run.player.on_ground = false;
+		run.player.z = 100000;
+		for (int i = 0; i < every * count + 20; ++i)
+			run.player.Move(i < every * count && i % every < length ? FakePlayerMove::JUMP : 0, 0);
+		run.game.Hud();
+		std::string result;
+		for (const auto& t : run.game.engine.texts)
+			result += t.text + "\n";
+		return result;
+	};
+	CHECK(scroll(2, 10) == "Scroll good\n50 per second\n");
+	CHECK(scroll(3, 10) == "Scroll good\n33 per second\n");
+	CHECK(scroll(6, 10) == "Scroll too slow\n17 per second\n");
+	CHECK(scroll(4, 10, 3) == "Scroll too fast\n76 per second, 20 of 30 ignored\n");
+	CHECK(scroll(2, 2).empty()); // Too short.
+	CHECK(scroll(12, 5, 8).empty()); // A key.
+	CHECK(scroll(1, 50).empty()); // Holding a key.
+}
+
 // Memory of a fake server library with the functions and objects that the plugin looks for. The state is the offset
 // of m_MonsterState, which is different in the versions of the game.
 static void TestHlinspect(uint32_t state, uint8_t active_sound)
@@ -1453,9 +1612,11 @@ int main()
 	TestSandbox();
 	TestApi();
 	TestMemory();
+	TestFiles();
 	TestSpeedMeter();
 	TestTankfird();
 	TestStrafeGuide();
+	TestStrafeGuideStats();
 	TestHlinspect(0x138, 0x24); // WON.
 	TestHlinspect(0x16c, 0x58); // Steam.
 	TestHlinspect(0x160, 0x58); // A version with other offsets.

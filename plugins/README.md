@@ -34,7 +34,7 @@ Included here:
 - `speed-meter`: a small example to start from.
 - `tankfird`: the features from Tankfird's version of Bunnymod XT.
 - `hlinspect`: shows monster schedules, routes, sounds, scripted sequences and nodes. A port of HLInspect, under the GNU GPL version 3.
-- `strafe-guide`: shows whether you strafe too slow or too fast, and the timing of your jumps.
+- `strafe-guide`: shows whether you strafe too slow or too fast, the timing of your jumps and scrolling, and the time you lose.
 - `native-example`: the speed meter as a native plugin, which has to be compiled first.
 
 ## Writing a script
@@ -54,9 +54,9 @@ end)
 
 Commands and variables have the same name in the console as in the script, so features from other versions of Bunnymod XT can keep their names. A plugin can't use the names of the game's or Bunnymod XT's own commands and variables: it isn't loaded, and the console shows the name.
 
-If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't open files or start programs.
+If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't start programs, and the only files they can write are text files in their own folder.
 
-The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `1`:
+The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `2`:
 
 ```json
 { "version": "1.0", "author": "You", "description": "What it does.", "api": 1 }
@@ -73,6 +73,8 @@ Positions, velocities and angles are Luau [vectors](https://luau.org/library#vec
 | `bxt.command(name, function(...))` | Adds a command. The function gets its arguments as strings. `"+name"` and `"-name"` also work. |
 | `bxt.cvar(name, default)` | Adds a variable with `:bool()`, `:number()`, `:int()`, `:string()` and `:set(value)`. |
 | `bxt.getcvar(name)` | The value of any variable in the game as a string, or `nil`. |
+| `bxt.append_text(name, text)` | Adds text to the end of `name.txt` in the plugin's folder. Needs API 2. |
+| `bxt.date()` | The date and time of the computer, such as `2026-01-31 18:30:00`. Needs API 2. |
 | `require("file")` | Runs `file.lua` from the plugin's folder once and returns what it returned. |
 | `bxt.time()`, `bxt.map()`, `bxt.build()` | Game time, map name, and engine build such as `6153`. |
 | `bxt.timer()` | The BXT timer in seconds, and whether it's running. |

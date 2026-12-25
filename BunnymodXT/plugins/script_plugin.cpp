@@ -19,6 +19,7 @@ namespace Plugins
 		constexpr std::chrono::milliseconds LOAD_TIME_LIMIT(2000);
 		constexpr std::chrono::milliseconds CALL_TIME_LIMIT(250);
 		constexpr size_t MAX_MEMORY_READ = 4 * 1024 * 1024;
+		constexpr size_t MAX_TEXT_WRITE = 1024 * 1024;
 
 		constexpr int TAG_CVAR = 1;
 		constexpr int TAG_ENTITY = 2;
@@ -286,6 +287,42 @@ namespace Plugins
 			}
 			lua_pushvalue(L, -1);
 			lua_setfield(L, LUA_REGISTRYINDEX, key.c_str());
+			return 1;
+		}
+
+		// bxt.append_text(name, text). Scripts can only write text files in their own folder, and can't change their code.
+		static int AppendText(lua_State* L)
+		{
+			auto& self = Self(L);
+			const auto name = CheckString(L, 1);
+			const auto text = CheckString(L, 2);
+			for (const unsigned char c : name)
+				if (c >= 0x80 || (!std::isalnum(c) && c != '_' && c != '-'))
+					luaL_argerror(L, 1, "names can only have letters, digits, - and _");
+			if (name.empty())
+				luaL_argerror(L, 1, "the name is empty");
+			if (text.size() > MAX_TEXT_WRITE)
+				luaL_argerror(L, 2, "the text is too long");
+
+			bool written;
+			{
+				std::ofstream file(self.info.folder / (name + ".txt"), std::ios::app);
+				file << text;
+				file.close();
+				written = !file.fail();
+			}
+			if (!written)
+				luaL_error(L, "can't write to %s.txt", name.c_str());
+			return 0;
+		}
+
+		static int Date(lua_State* L)
+		{
+			const auto now = std::time(nullptr);
+			char text[32] = "";
+			if (const auto local = std::localtime(&now))
+				std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", local);
+			lua_pushstring(L, text);
 			return 1;
 		}
 
@@ -1056,6 +1093,8 @@ namespace Plugins
 				{ "command", AddCommand },
 				{ "cvar", AddCVar },
 				{ "getcvar", GetCVar },
+				{ "append_text", AppendText },
+				{ "date", Date },
 				{ "build", Build },
 				{ "time", Time },
 				{ "map", Map },

@@ -24,6 +24,27 @@ After each jump, for 2 seconds:
 
 With the mouse wheel there are often presses on both sides of the landing. Then the closer one is shown. Ducktaps only show their FOG, and 2 is the best for them. Jumps after more than half a second on the ground aren't shown.
 
+## Scrolling
+
+After each scroll with `+jump` on the mouse wheel, for 2 seconds:
+
+- **Scroll too fast**: more than a quarter of the presses were ignored. The game checks once per frame whether jump is pressed, and only jumps if it wasn't pressed in the frame before. So at most every second frame can have a press that works: 50 per second at 100 FPS. Presses closer together count as one long press.
+- **Scroll too slow**: fewer than 25 presses per second. The longer the time between presses, the more FOG you get on average.
+
+Several presses in the same frame can't be told apart from one, so the real number of ignored presses can be higher. If the wheel is so fast that every frame has a press, it looks the same as holding the key, and nothing is shown.
+
+## Stats and time lost
+
+| Command | |
+| --- | --- |
+| `bxt_strafe_guide_stats` | Prints the time lost, jumps and strafes for each map. |
+| `bxt_strafe_guide_stats_save` | Adds the same to `stats.txt` in this folder, with the date and the BXT timer. Needs a version of Bunnymod XT with plugin API 2. |
+| `bxt_strafe_guide_stats_reset` | Starts over. `bxt_timer_reset` does this too. |
+
+With `bxt_strafe_guide_stats_auto 1` the stats are printed when the BXT timer stops, and with `2` they are also saved.
+
+The time lost is an estimate. It compares you with a player who follows the same path but always has 1 FOG, and with another who always strafes at the best angle. Walls and other things that slow you down slow them too. They start from your speed again when you stop bunnyhopping: after half a second on the ground, in water or on a ladder. Strafes are only counted while you hold the movement keys. If you load a save and play a part again, both tries are counted.
+
 ## Variables
 
 | Variable | |
@@ -31,5 +52,7 @@ With the mouse wheel there are often presses on both sides of the landing. Then 
 | `bxt_hud_strafe_guide 0` | Hides the strafes. |
 | `bxt_hud_strafe_guide_good 70` | The percentage from which a strafe is good. |
 | `bxt_hud_jump_guide 0` | Hides the jumps. |
+| `bxt_hud_scroll_guide 0` | Hides the scrolling. |
+| `bxt_hud_scroll_guide_slow 25` | Fewer presses per second than this are too slow. |
 
-Both can be moved with their `_offset` and `_anchor` variables, like the rest of the Bunnymod XT HUD.
+All three can be moved with their `_offset` and `_anchor` variables, like the rest of the Bunnymod XT HUD.
