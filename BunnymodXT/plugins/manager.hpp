@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -21,12 +22,16 @@ namespace Plugins
 		Manager(IEngine& engine, std::filesystem::path folder);
 		~Manager();
 
-		// Turning the plugins on loads everything in the folder, turning them off unloads everything.
+		// Turns the plugins on if they were on when the game was closed. Does nothing after the first call.
+		void Restore();
+		// Turning the plugins on loads everything in the folder except for the plugins the player has unloaded.
+		// Turning them off unloads everything. Both are remembered for the next time the game is started.
 		void SetEnabled(bool enable);
 		bool IsEnabled() const { return enabled; }
 
 		// Loads a plugin, or reloads it if it's already loaded.
 		bool Load(const std::string& name);
+		// The plugin stays unloaded, also after restarting the game, until it's loaded with Load().
 		bool Unload(const std::string& name);
 		void PrintList();
 		bool AnyLoaded() const { return !entries.empty(); }
@@ -69,6 +74,9 @@ namespace Plugins
 		std::vector<Info> Scan() const;
 		Info ReadInfo(const std::filesystem::path& folder) const;
 		bool Load(const Info& info);
+		void LoadAll();
+		// Unloads the plugin if it's loaded, without remembering it.
+		bool Remove(const std::string& name);
 		void UnloadEntry(Entry& entry);
 		void Fail(Entry& entry, const std::string& error);
 		// Unloads the failed plugins once none of their code is running.
@@ -76,10 +84,15 @@ namespace Plugins
 		Entry* Find(const std::string& name);
 		void UnloadAll();
 		void Print(const std::string& text);
+		void ReadSettings();
+		void SaveSettings(bool enable_next_time);
 
 		IEngine& engine;
 		const std::filesystem::path folder;
 		bool enabled = false;
+		bool restored = false;
+		bool enable_at_start = false; // Whether Restore() turns the plugins on.
+		std::set<std::string> unloaded; // Lowercase names of the plugins that the player has unloaded.
 		int depth = 0; // How many calls into plugins are running.
 		std::vector<std::unique_ptr<Entry>> entries;
 		std::unordered_map<std::string, Command> commands;

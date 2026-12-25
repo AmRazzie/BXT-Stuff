@@ -351,6 +351,86 @@ static void TestManager()
 	manager.Dispatch(Event::HUD);
 }
 
+static void TestRemembering()
+{
+	Game game;
+	auto& engine = game.engine;
+	// Like closing and starting the game.
+	const auto restart = [&] {
+		game.manager->OnEngineUnload();
+		game.manager = std::make_unique<Manager>(engine, game.folder);
+		engine.console.clear();
+		game.manager->Restore();
+	};
+	const auto loaded = [&] {
+		std::string names;
+		for (const auto& plugin : game.manager->GetLoaded())
+			names += plugin.name + " ";
+		return names;
+	};
+
+	game.Write("a/main.lua", "");
+	game.Write("B/main.lua", "");
+	game.Write("crash/main.lua", "error('oops')");
+
+	// Off until the player turns them on.
+	restart();
+	CHECK(!game.manager->IsEnabled());
+
+	game.manager->SetEnabled(true);
+	CHECK(loaded() == "B a ");
+	restart();
+	CHECK(game.manager->IsEnabled());
+	CHECK(loaded() == "B a ");
+	CHECK(engine.Has("crash was turned off"));
+
+	// Unloaded plugins stay unloaded, also after turning the plugins off and on. New ones are loaded.
+	CHECK(game.manager->Unload("b"));
+	CHECK(game.manager->Unload("crash"));
+	CHECK(!game.manager->Unload("crash"));
+	CHECK(!game.manager->Unload("missing"));
+	game.Write("new/main.lua", "");
+	restart();
+	CHECK(loaded() == "a new ");
+	CHECK(!engine.Has("crash"));
+	game.manager->SetEnabled(false);
+	game.manager->SetEnabled(true);
+	CHECK(loaded() == "a new ");
+	game.manager->PrintList();
+	CHECK(engine.Has("- B (script): unloaded, load it with bxt_plugin_load B"));
+
+	CHECK(game.manager->Load("B"));
+	restart();
+	CHECK(loaded() == "B a new ");
+
+	// Restoring happens only once.
+	game.manager->SetEnabled(false);
+	game.manager->Restore();
+	CHECK(!game.manager->IsEnabled());
+	restart();
+	CHECK(!game.manager->IsEnabled());
+
+	// The engine can also be unloaded and loaded again without a new manager.
+	game.manager->SetEnabled(true);
+	game.manager->OnEngineUnload();
+	CHECK(!game.manager->IsEnabled());
+	game.manager->Restore();
+	CHECK(loaded() == "B a new ");
+
+	// While plugins are loading, the file says that they're off, in case the game crashes.
+	std::string during;
+	game.manager->SetEnabled(false);
+	game.manager->on_change = [&](const Manager::Loaded&, bool) {
+		ReadFile(game.folder / "settings.json", during);
+	};
+	game.manager->SetEnabled(true);
+	CHECK(during.find("\"enabled\": false") != std::string::npos);
+
+	game.Write("settings.json", "{ nope");
+	restart();
+	CHECK(!game.manager->IsEnabled());
+}
+
 static void TestSandbox()
 {
 	Game game;
@@ -757,6 +837,7 @@ static void MeasureTime()
 int main()
 {
 	TestManager();
+	TestRemembering();
 	TestSandbox();
 	TestApi();
 	TestMemory();

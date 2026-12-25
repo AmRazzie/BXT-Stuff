@@ -87,6 +87,11 @@ namespace Plugins
 		return manager && manager->AnyLoaded();
 	}
 
+	void Restore()
+	{
+		GetManager().Restore();
+	}
+
 	void OnEngineUnload()
 	{
 		if (!manager)

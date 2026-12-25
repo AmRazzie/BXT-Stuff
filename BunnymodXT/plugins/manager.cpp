@@ -4,6 +4,8 @@
 #include "manager.hpp"
 
 #include <rapidjson/document.h>
+#include <rapidjson/prettywriter.h>
+#include <rapidjson/stringbuffer.h>
 
 #include "native_plugin.hpp"
 #include "script_plugin.hpp"
@@ -14,6 +16,7 @@ namespace Plugins
 
 	namespace
 	{
+		constexpr char SETTINGS_NAME[] = "settings.json";
 		constexpr char SCRIPT_NAME[] = "main.lua";
 		#ifdef _WIN32
 		constexpr char LIBRARY_NAME[] = "plugin.dll";
@@ -44,6 +47,7 @@ namespace Plugins
 		: engine(engine)
 		, folder(std::move(folder))
 	{
+		ReadSettings();
 	}
 
 	Manager::~Manager() = default;
@@ -142,6 +146,58 @@ namespace Plugins
 		return found;
 	}
 
+	void Manager::ReadSettings()
+	{
+		std::string json;
+		if (!ReadFile(folder / SETTINGS_NAME, json))
+			return;
+
+		rapidjson::Document document;
+		document.Parse(json.c_str());
+		if (document.HasParseError() || !document.IsObject())
+			return;
+
+		const auto names = document.FindMember("unloaded");
+		if (names != document.MemberEnd() && names->value.IsArray())
+			for (const auto& name : names->value.GetArray())
+				if (name.IsString())
+					unloaded.insert(Lower(name.GetString()));
+
+		const auto enable = document.FindMember("enabled");
+		enable_at_start = enable != document.MemberEnd() && enable->value.IsBool() && enable->value.GetBool();
+	}
+
+	void Manager::SaveSettings(bool enable_next_time)
+	{
+		rapidjson::StringBuffer buffer;
+		rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+		writer.StartObject();
+		writer.Key("enabled");
+		writer.Bool(enable_next_time);
+		writer.Key("unloaded");
+		writer.StartArray();
+		for (const auto& name : unloaded)
+			writer.String(name.c_str());
+		writer.EndArray();
+		writer.EndObject();
+
+		std::ofstream file(folder / SETTINGS_NAME, std::ios::binary | std::ios::trunc);
+		file << buffer.GetString() << '\n';
+		file.close();
+		if (!file)
+			Print("Couldn't save " + (folder / SETTINGS_NAME).u8string() + ", so this won't be remembered after restarting the game.");
+	}
+
+	void Manager::Restore()
+	{
+		if (restored)
+			return;
+		restored = true;
+
+		if (enable_at_start && !enabled)
+			SetEnabled(true);
+	}
+
 	void Manager::SetEnabled(bool enable)
 	{
 		if (enable == enabled) {
@@ -154,6 +210,7 @@ namespace Plugins
 
 		if (!enable) {
 			UnloadAll();
+			SaveSettings(false);
 			Print("Plugins are off.");
 			return;
 		}
@@ -167,9 +224,18 @@ namespace Plugins
 			}
 		}
 
+		// If a native plugin crashes the game while loading, plugins will be off the next time.
+		SaveSettings(false);
+		LoadAll();
+		SaveSettings(true);
+	}
+
+	void Manager::LoadAll()
+	{
 		const auto found = Scan();
 		for (const auto& info : found)
-			Load(info);
+			if (!unloaded.count(Lower(info.name)))
+				Load(info);
 
 		if (found.empty())
 			Print("Plugins are on, but there are none in " + folder.u8string());
@@ -191,8 +257,11 @@ namespace Plugins
 		}
 
 		for (const auto& info : Scan())
-			if (Lower(info.name) == Lower(name))
+			if (Lower(info.name) == Lower(name)) {
+				if (depth == 0 && unloaded.erase(Lower(name)))
+					SaveSettings(true);
 				return Load(info);
+			}
 
 		Print("There's no plugin " + name + " in " + folder.u8string());
 		return false;
@@ -205,7 +274,7 @@ namespace Plugins
 			return false;
 		}
 
-		Unload(info.name);
+		Remove(info.name);
 
 		if (!info.error.empty()) {
 			errors[info.name] = info.error;
@@ -262,6 +331,21 @@ namespace Plugins
 	}
 
 	bool Manager::Unload(const std::string& name)
+	{
+		const auto found = Scan();
+		const bool exists = std::any_of(found.begin(), found.end(), [&](const Info& info) {
+			return Lower(info.name) == Lower(name);
+		});
+		const bool removed = Remove(name);
+
+		// A plugin with an error isn't loaded, but this keeps it from being tried again.
+		if (depth > 0 || !exists || !unloaded.insert(Lower(name)).second)
+			return removed;
+		SaveSettings(enabled || (!restored && enable_at_start));
+		return true;
+	}
+
+	bool Manager::Remove(const std::string& name)
 	{
 		auto entry = Find(name);
 		if (!entry)
@@ -385,6 +469,9 @@ namespace Plugins
 
 	void Manager::OnEngineUnload()
 	{
+		// This isn't saved, because the player didn't turn the plugins off.
+		enable_at_start = enabled || (!restored && enable_at_start);
+		restored = false;
 		enabled = false;
 		errors.clear();
 		UnloadAll();
@@ -420,6 +507,8 @@ namespace Plugins
 				line += "can't be loaded, " + info.error;
 			else if (error != errors.end())
 				line += "error, " + error->second;
+			else if (unloaded.count(Lower(info.name)))
+				line += "unloaded, load it with bxt_plugin_load " + info.name;
 			else
 				line += "not loaded";
 

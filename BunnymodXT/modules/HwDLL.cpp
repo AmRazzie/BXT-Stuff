@@ -5758,7 +5758,7 @@ void HwDLL::SetTASLogging(bool enabled)
 // [Plugins] Added from here: the plugin commands.
 struct HwDLL::Cmd_BXT_Plugins_Enable
 {
-	USAGE("Usage: bxt_plugins_enable <0|1>\n 1 turns the plugins on and loads all plugins from the bxt_plugins folder, 0 unloads them.\n");
+	USAGE("Usage: bxt_plugins_enable <0|1>\n 1 turns the plugins on and loads the plugins from the bxt_plugins folder, 0 unloads them.\n This is remembered after restarting the game.\n");
 
 	static void handler()
 	{
@@ -5773,7 +5773,7 @@ struct HwDLL::Cmd_BXT_Plugins_Enable
 
 struct HwDLL::Cmd_BXT_Plugin_Load
 {
-	USAGE("Usage: bxt_plugin_load <plugin name>\n Loads a plugin from the bxt_plugins folder, or reloads it if it's already loaded.\n");
+	USAGE("Usage: bxt_plugin_load <plugin name>\n Loads a plugin from the bxt_plugins folder, or reloads it if it's already loaded.\n It stays loaded, also after restarting the game, until bxt_plugin_unload.\n");
 
 	static void handler(const char* name)
 	{
@@ -5783,7 +5783,7 @@ struct HwDLL::Cmd_BXT_Plugin_Load
 
 struct HwDLL::Cmd_BXT_Plugin_Unload
 {
-	USAGE("Usage: bxt_plugin_unload <plugin name>\n");
+	USAGE("Usage: bxt_plugin_unload <plugin name>\n Unloads a plugin. It stays unloaded, also after restarting the game, until bxt_plugin_load.\n");
 
 	static void handler(const char* name)
 	{
@@ -7056,6 +7056,8 @@ const char* HwDLL::GetMovetypeName(int moveType)
 HOOK_DEF_0(HwDLL, void, __cdecl, Cbuf_Execute)
 {
 	RegisterCVarsAndCommandsIfNeeded();
+	// [Plugins] Added: turns the plugins on if they were on when the game was closed.
+	Plugins::Restore();
 
 	UpdateCustomTriggersAndSplits();
 

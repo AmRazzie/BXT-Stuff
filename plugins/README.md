@@ -4,15 +4,17 @@
 
 1. Make a folder called `bxt_plugins` next to `BunnymodXT.dll` (or `libBunnymodXT.so` on Linux).
 2. Copy the plugin's folder into it, for example `bxt_plugins/tankfird/main.lua`.
-3. Run `bxt_plugins_enable 1` in the console, or put it into your `autoexec.cfg`.
+3. Run `bxt_plugins_enable 1` in the console. You only need to do this once.
 
 | Command | What it does |
 | --- | --- |
-| `bxt_plugins_enable 1` | Turns plugins on and loads every plugin in the folder. They are off by default. |
+| `bxt_plugins_enable 1` | Turns plugins on and loads the plugins in the folder, except for the ones you have unloaded. They are off by default. |
 | `bxt_plugins_enable 0` | Unloads everything and turns plugins off. |
-| `bxt_plugin_load <name>` | Loads one plugin, or reloads it after a change to its files. |
-| `bxt_plugin_unload <name>` | Unloads one plugin. |
+| `bxt_plugin_load <name>` | Loads one plugin, or reloads it after a change to its files. It stays loaded until you unload it. |
+| `bxt_plugin_unload <name>` | Unloads one plugin. It stays unloaded until you load it again. |
 | `bxt_plugin_list` | Shows the plugins, whether they are loaded, and their errors. |
+
+All of this is remembered after restarting the game, in `bxt_plugins/settings.json`. New plugins in the folder are loaded the next time the game starts. If a plugin crashes the game at startup and you can't turn it off, delete its folder or `settings.json`.
 
 Plugins work with `sv_cheats 0`. Demos record which plugins were loaded. **Only use plugins from people you trust**, especially native ones, which can do anything on your computer.
 

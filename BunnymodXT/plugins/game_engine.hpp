@@ -17,6 +17,9 @@ namespace Plugins
 	// The game's state shouldn't be touched for the plugins when there are none.
 	bool AnyLoaded();
 
+	// Turns the plugins on if they were on when the game was closed. Called when the engine runs its commands,
+	// so the first time is before the config files.
+	void Restore();
 	// Unloads everything before the engine goes away.
 	void OnEngineUnload();
 
