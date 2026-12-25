@@ -9,7 +9,9 @@
 #include "opengl_utils.hpp"
 #include "helper_functions.hpp"
 #include "splits.hpp"
-#include "plugins/game_engine.hpp" // [Plugins] Added.
+// [Plugins] Added start: include for the plugins.
+#include "plugins/game_engine.hpp"
+// [Plugins] Added end.
 
 #include <GL/gl.h>
 
@@ -1845,8 +1847,9 @@ namespace CustomHud
 		timeRemainder = 0.0;
 		frames = 0;
 		SendTimeUpdate();
-		// [Plugins] Added: tells the plugins that the timer was reset.
+		// [Plugins] Added start: tells the plugins that the timer was reset.
 		Plugins::Dispatch(Plugins::Event::TIMER, "reset");
+		// [Plugins] Added end.
 	}
 
 	void SetCountingTime(bool counting)
@@ -1854,11 +1857,14 @@ namespace CustomHud
 		if (counting && !countingTime)
 			Interprocess::WriteTimerStart(GetTime());
 
-		const bool changed = counting != countingTime; // [Plugins] Added.
+		// [Plugins] Added start: whether the timer is starting or stopping, for the plugins.
+		const bool changed = counting != countingTime;
+		// [Plugins] Added end.
 		countingTime = counting;
-		// [Plugins] Added: tells the plugins that the timer has started or stopped.
+		// [Plugins] Added start: tells the plugins that the timer has started or stopped.
 		if (changed)
 			Plugins::Dispatch(Plugins::Event::TIMER, counting ? "start" : "stop");
+		// [Plugins] Added end.
 	}
 
 	void SetInvalidRun(bool invalidated)
@@ -1913,7 +1919,7 @@ namespace CustomHud
 		return si;
 	}
 
-	// [Plugins] Added from here: functions for the plugins.
+	// [Plugins] Added start: functions for the plugins.
 	bool GetPlayerInfo(playerinfo& info)
 	{
 		info = player;
@@ -1931,7 +1937,7 @@ namespace CustomHud
 	{
 		return color ? DrawString(x, y, s, color[0], color[1], color[2]) : DrawString(x, y, s);
 	}
-	// [Plugins] End of added code.
+	// [Plugins] Added end.
 
 	void UpdateTASEditorStatus(const HLTAS::Frame& frame_bulk, const float& player_vel, const float& player_zvel, const float player_pos[3], const float& player_realyaw, const float& player_health, const float& player_armor, const float& player_stamina)
 	{

@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- Shows the current and the best horizontal speed. A small example to start your own plugin from.
 
 local enabled = bxt.cvar("bxt_speed_meter_enabled", "1")
@@ -27,3 +28,4 @@ bxt.on("hud", function(hud)
 	local x, y = hud:place(10, 0, offset:string(), anchor:string())
 	hud:text(x, y, string.format("Speed: %.1f\nBest: %.1f", speed, best))
 end)
+-- [Plugins] Added end.

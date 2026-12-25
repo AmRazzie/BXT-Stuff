@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- Reads the monsters, scripted sequences, sounds and nodes from the memory of the game's server library.
 -- From HLInspect, licensed under the GNU GPL version 3. See LICENSE.txt.
 
@@ -370,3 +371,4 @@ function game.graph()
 end
 
 return game
+-- [Plugins] Added end.

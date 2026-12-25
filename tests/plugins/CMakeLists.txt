@@ -1,4 +1,4 @@
-# [Plugins] Added: tests for the plugin system, which use a fake game.
+# [Plugins] Added start: tests for the plugin system, which use a fake game.
 # Build and run them with: cmake --build build --target plugin-tests && ctest --test-dir build -R plugins
 add_library (plugin-tests-library MODULE EXCLUDE_FROM_ALL "${CMAKE_SOURCE_DIR}/plugins/native-example/plugin.cpp")
 target_include_directories (plugin-tests-library PRIVATE "${CMAKE_SOURCE_DIR}/BunnymodXT/plugins")
@@ -21,3 +21,4 @@ if (NOT MSVC)
 endif ()
 add_dependencies (plugin-tests plugin-tests-library)
 add_test (NAME plugins COMMAND plugin-tests)
+# [Plugins] Added end.

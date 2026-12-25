@@ -121,12 +121,13 @@ include_directories (SYSTEM ${Boost_INCLUDE_DIR})
 
 set (RapidJSON_ROOT "${CMAKE_SOURCE_DIR}/rapidjson")
 
-# [Plugins] Added: Luau for script plugins. Only the compiler and the virtual machine are used.
+# [Plugins] Added start: Luau for script plugins. Only the compiler and the virtual machine are used.
 set (LUAU_BUILD_CLI OFF CACHE BOOL "Build CLI" FORCE)
 set (LUAU_BUILD_TESTS OFF CACHE BOOL "Build tests" FORCE)
 set (LUAU_STATIC_CRT ON CACHE BOOL "Link with the static CRT (/MT)" FORCE)
 add_subdirectory (luau EXCLUDE_FROM_ALL)
 set_target_properties (Luau.Ast Luau.Bytecode Luau.Compiler Luau.VM PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# [Plugins] Added end.
 
 # hltas is already included as part of hlstrafe.
 add_subdirectory (hlstrafe)
@@ -188,7 +189,7 @@ set (HEADER_FILES
 	BunnymodXT/simulation_ipc.hpp
 	BunnymodXT/splits.hpp
 	BunnymodXT/helper_functions.hpp
-	# [Plugins] Added the seven headers below.
+	# [Plugins] Added start: the headers of the plugin system.
 	BunnymodXT/plugins/bxt_plugin.h
 	BunnymodXT/plugins/engine.hpp
 	BunnymodXT/plugins/game_engine.hpp
@@ -196,6 +197,7 @@ set (HEADER_FILES
 	BunnymodXT/plugins/native_plugin.hpp
 	BunnymodXT/plugins/plugin.hpp
 	BunnymodXT/plugins/script_plugin.hpp
+	# [Plugins] Added end.
 	BunnymodXT/git_revision.hpp)
 
 set (SOURCE_FILES
@@ -223,12 +225,13 @@ set (SOURCE_FILES
 	BunnymodXT/simulation_ipc.cpp
 	BunnymodXT/splits.cpp
 	BunnymodXT/helper_functions.cpp
-	# [Plugins] Added the five files below.
+	# [Plugins] Added start: the code of the plugin system.
 	BunnymodXT/plugins/game_engine.cpp
 	BunnymodXT/plugins/manager.cpp
 	BunnymodXT/plugins/native_plugin.cpp
 	BunnymodXT/plugins/plugin.cpp
 	BunnymodXT/plugins/script_plugin.cpp
+	# [Plugins] Added end.
 	${CMAKE_CURRENT_BINARY_DIR}/BunnymodXT/git_revision.cpp)
 
 if (MSVC)
@@ -262,11 +265,15 @@ if (NOT MSVC)
 	endif ()
 endif ()
 
-# [Plugins] Changed: added Luau.Compiler and Luau.VM.
+# [Plugins] Changed start: added Luau.Compiler and Luau.VM.
+# [Plugins] Original: target_link_libraries (BunnymodXT hltas-cpp hlstrafe taslogger discord-rpc)
 target_link_libraries (BunnymodXT hltas-cpp hlstrafe taslogger discord-rpc Luau.Compiler Luau.VM)
+# [Plugins] Changed end.
 if (NOT MSVC)
-	# [Plugins] Changed: added dl, for loading native plugins.
+	# [Plugins] Changed start: added dl, for loading native plugins.
+	# [Plugins] Original: target_link_libraries (BunnymodXT pthread rt GL)
 	target_link_libraries (BunnymodXT pthread rt GL dl)
+	# [Plugins] Changed end.
 else()
 	add_dependencies (BunnymodXT MinHook)
 	target_link_libraries (BunnymodXT opengl32)
@@ -274,6 +281,7 @@ endif ()
 
 install (TARGETS BunnymodXT)
 
-# [Plugins] Added: tests for the plugin system. They aren't built by default.
+# [Plugins] Added start: tests for the plugin system. They aren't built by default.
 enable_testing ()
 add_subdirectory (tests/plugins EXCLUDE_FROM_ALL)
+# [Plugins] Added end.

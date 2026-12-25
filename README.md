@@ -8,9 +8,10 @@ Used by hundreds if not thousands of speedrunners worldwide.
 
 Bunnymod XT provides state-of-the-art speedrunning and TASing features and utilities, ranging from detailed HUDs to advanced autostrafing. It is a successor to the obsoleted hlspbunny and Bunnymod Pro.
 
+<!-- [Plugins] Added start: this section. -->
 ## Plugins
-<!-- [Plugins] Added: this section. -->
 This fork can load plugins from the `bxt_plugins` folder next to the Bunnymod XT library. See [plugins/README.md](plugins/README.md) for how to use and write them.
+<!-- [Plugins] Added end. -->
 
 ## Why?
 

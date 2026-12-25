@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- Counts the jumps, the strafes and the time lost for each map.
 --
 -- The time is an estimate. Two imaginary players start with your speed at the first jump of a bunnyhop and follow
@@ -194,3 +195,4 @@ function stats.lines()
 end
 
 return stats
+-- [Plugins] Added end.

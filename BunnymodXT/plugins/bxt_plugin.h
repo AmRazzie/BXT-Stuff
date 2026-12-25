@@ -1,4 +1,4 @@
-/* [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT. */
+/* [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT. */
 #ifndef BXT_PLUGIN_H
 #define BXT_PLUGIN_H
 
@@ -164,3 +164,4 @@ typedef int (BXT_CALL *bxt_plugin_main_fn)(const bxt_api* api, bxt_plugin* plugi
 #endif
 
 #endif
+/* [Plugins] Added end. */

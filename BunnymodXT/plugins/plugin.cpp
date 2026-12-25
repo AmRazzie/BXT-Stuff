@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #include "../stdafx.hpp"
 
 #include "plugin.hpp"
@@ -149,3 +149,4 @@ namespace Plugins
 		return true;
 	}
 }
+// [Plugins] Added end.

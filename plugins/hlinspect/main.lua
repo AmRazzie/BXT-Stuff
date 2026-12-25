@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- HLInspect as a plugin: shows what the monsters are doing and why.
 -- Original: https://github.com/hobokenn/hlinspect
 --
@@ -317,3 +318,4 @@ bxt.command("hli_status", function()
 	bxt.print("Sounds: " .. found.sounds)
 	bxt.print("Nodes: " .. found.nodes)
 end)
+-- [Plugins] Added end.

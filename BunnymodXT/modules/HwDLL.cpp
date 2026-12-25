@@ -24,8 +24,10 @@
 #include "../simulation_ipc.hpp"
 #include "../splits.hpp"
 #include "../helper_functions.hpp"
-#include "../plugins/game_engine.hpp" // [Plugins] Added.
-#include "../plugins/manager.hpp" // [Plugins] Added.
+// [Plugins] Added start: includes for the plugins.
+#include "../plugins/game_engine.hpp"
+#include "../plugins/manager.hpp"
+// [Plugins] Added end.
 
 using namespace std::literals;
 
@@ -579,8 +581,9 @@ void HwDLL::Hook(const std::wstring& moduleName, void* moduleHandle, void* modul
 
 void HwDLL::Unhook()
 {
-	// [Plugins] Added: unloads the plugins while the engine still works.
+	// [Plugins] Added start: unloads the plugins while the engine still works.
 	Plugins::OnEngineUnload();
+	// [Plugins] Added end.
 
 	if (m_Intercepted)
 	{
@@ -5755,7 +5758,7 @@ void HwDLL::SetTASLogging(bool enabled)
 	}
 }
 
-// [Plugins] Added from here: the plugin commands.
+// [Plugins] Added start: the plugin commands.
 struct HwDLL::Cmd_BXT_Plugins_Enable
 {
 	USAGE("Usage: bxt_plugins_enable <0|1>\n 1 turns the plugins on and loads the plugins from the bxt_plugins folder, 0 unloads them.\n This is remembered after restarting the game.\n");
@@ -5810,7 +5813,7 @@ struct HwDLL::Cmd_BXT_Plugin_List
 		Plugins::GetManager().PrintList();
 	}
 };
-// [Plugins] End of added code.
+// [Plugins] Added end.
 
 void HwDLL::RegisterCVarsAndCommandsIfNeeded()
 {
@@ -6045,12 +6048,13 @@ void HwDLL::RegisterCVarsAndCommandsIfNeeded()
 	wrapper::Add<Cmd_BXT_Splits_Place_Down, Handler<>, Handler<const char*>>("+bxt_splits_place");
 	wrapper::Add<Cmd_BXT_Splits_Place_Up, Handler<>, Handler<const char*>>("-bxt_splits_place");
 	wrapper::Add<Cmd_BXT_Enable_Big_Map, Handler<>>("bxt_enable_big_map");
-	// [Plugins] Added the five commands below.
+	// [Plugins] Added start: registers the plugin commands.
 	wrapper::Add<Cmd_BXT_Plugins_Enable, Handler<>, Handler<int>>("bxt_plugins_enable");
 	wrapper::Add<Cmd_BXT_Plugin_Load, Handler<const char*>>("bxt_plugin_load");
 	wrapper::Add<Cmd_BXT_Plugin_Unload, Handler<const char*>>("bxt_plugin_unload");
 	wrapper::Add<Cmd_BXT_Plugin_Reset, Handler<const char*>>("bxt_plugin_reset");
 	wrapper::Add<Cmd_BXT_Plugin_List, Handler<>>("bxt_plugin_list");
+	// [Plugins] Added end.
 }
 
 void HwDLL::InsertCommands()
@@ -7066,8 +7070,9 @@ const char* HwDLL::GetMovetypeName(int moveType)
 HOOK_DEF_0(HwDLL, void, __cdecl, Cbuf_Execute)
 {
 	RegisterCVarsAndCommandsIfNeeded();
-	// [Plugins] Added: turns the plugins on if they were on when the game was closed.
+	// [Plugins] Added start: turns the plugins on if they were on when the game was closed.
 	Plugins::Restore();
+	// [Plugins] Added end.
 
 	UpdateCustomTriggersAndSplits();
 
@@ -7509,10 +7514,11 @@ void HwDLL::SaveInitialDataToDemo()
 	// Initial BXT timer value.
 	CustomHud::SaveTimeToDemo();
 
-	// [Plugins] Added: records the loaded plugins.
+	// [Plugins] Added start: records the loaded plugins.
 	// This goes last because older versions of BXT don't know this type and stop reading at it.
 	for (const auto& plugin : Plugins::GetManager().GetLoaded())
 		RuntimeData::Add(RuntimeData::PluginStatus{ plugin.name, plugin.version, plugin.hash, true });
+	// [Plugins] Added end.
 }
 
 void HwDLL::UpdateCustomTriggersAndSplits()
@@ -7752,8 +7758,9 @@ HOOK_DEF_3(HwDLL, int, __cdecl, SV_SpawnServer, int, bIsDemo, char*, server, cha
 	if (ret) {
 		Interprocess::WriteMapChange(CustomHud::GetTime(), server);
 		lastLoadedMap = server;
-		// [Plugins] Added: tells the plugins that a map was loaded.
+		// [Plugins] Added start: tells the plugins that a map was loaded.
 		Plugins::Dispatch(Plugins::Event::MAP, server);
+		// [Plugins] Added end.
 	}
 
 	if (insideHost_Loadgame_f) {
@@ -8428,8 +8435,9 @@ HOOK_DEF_0(HwDLL, void, __cdecl, SCR_NetGraph)
 
 HOOK_DEF_0(HwDLL, void, __cdecl, Host_Shutdown)
 {
-	// [Plugins] Added: unloads the plugins while the engine still works.
+	// [Plugins] Added start: unloads the plugins while the engine still works.
 	Plugins::OnEngineUnload();
+	// [Plugins] Added end.
 	ORIG_Host_Shutdown();
 	Unhook();
 	SDL::GetInstance().Unhook();

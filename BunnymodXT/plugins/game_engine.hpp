@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include "engine.hpp"
@@ -86,3 +86,4 @@ namespace Plugins
 		std::unordered_map<std::string, CVarWrapper*> cvars; // By lowercase name.
 	};
 }
+// [Plugins] Added end.

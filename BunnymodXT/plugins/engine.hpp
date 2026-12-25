@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include <cstddef>
@@ -213,3 +213,4 @@ namespace Plugins
 		virtual void Unhook(void** target) = 0;
 	};
 }
+// [Plugins] Added end.

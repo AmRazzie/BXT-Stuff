@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include <memory>
@@ -47,3 +47,4 @@ namespace Plugins
 		std::vector<std::unique_ptr<Hook>> hooks;
 	};
 }
+// [Plugins] Added end.

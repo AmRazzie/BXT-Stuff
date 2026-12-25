@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #include "../stdafx.hpp"
 
 #include "../cvars.hpp"
@@ -633,3 +633,4 @@ namespace Plugins
 		MemUtils::detail::RemoveInterception(L"plugin", 1, functions);
 	}
 }
+// [Plugins] Added end.

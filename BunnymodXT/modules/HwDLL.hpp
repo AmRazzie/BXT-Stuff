@@ -14,16 +14,18 @@ enum class TASEditorMode {
 
 struct client_t;
 
-// [Plugins] Added.
+// [Plugins] Added start: the class that gives the plugins access to the game.
 namespace Plugins
 {
 	class GameEngine;
 }
+// [Plugins] Added end.
 
 class HwDLL : public IHookableNameFilterOrdered
 {
-	// [Plugins] Added: gives the plugins access to the game.
+	// [Plugins] Added start: gives the plugins access to the game.
 	friend class Plugins::GameEngine;
+	// [Plugins] Added end.
 
 	HOOK_DECL(void, __cdecl, LoadAndDecryptHwDLL, int a, void* b, void* c)
 	HOOK_DECL(void*, __cdecl, NLoadBlobFileClient, const char *pstFileName, void *pblobfootprint, void *pv, char fLoadAsDll)
@@ -531,12 +533,13 @@ protected:
 	struct Cmd_BXT_CH_CheckPoint_Create;
 	struct Cmd_BXT_CH_CheckPoint_GoTo;
 	struct Cmd_BXT_Enable_Big_Map;
-	// [Plugins] Added the four commands below.
+	// [Plugins] Added start: the plugin commands.
 	struct Cmd_BXT_Plugins_Enable;
 	struct Cmd_BXT_Plugin_Load;
 	struct Cmd_BXT_Plugin_Unload;
 	struct Cmd_BXT_Plugin_Reset;
 	struct Cmd_BXT_Plugin_List;
+	// [Plugins] Added end.
 	struct Cmd_BXT_CH_CheckPoint_Remove;
 	struct Cmd_BXT_CH_CheckPoint_Remove_After;
 	struct Cmd_BXT_CH_CheckPoint_Reset;

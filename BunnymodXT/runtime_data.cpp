@@ -46,7 +46,9 @@ namespace RuntimeData
 			PLAYERHEALTH,
 			SPLIT_MARKER,
 			FLAGS,
-			PLUGIN_STATUS, // [Plugins] Added.
+			// [Plugins] Added start: a new type of data in demos, for the loaded plugins.
+			PLUGIN_STATUS,
+			// [Plugins] Added end.
 		};
 
 		// Encrypting filter.
@@ -368,7 +370,7 @@ namespace RuntimeData
 				archive(f.flags);
 			}
 
-			// [Plugins] Added.
+			// [Plugins] Added start: writes a loaded plugin to the demo.
 			void operator()(const PluginStatus& p) const {
 				archive(RuntimeDataType::PLUGIN_STATUS);
 
@@ -377,6 +379,7 @@ namespace RuntimeData
 				archive(p.hash);
 				archive(p.loaded);
 			}
+			// [Plugins] Added end.
 
 		private:
 			Archive& archive;
@@ -500,7 +503,7 @@ namespace RuntimeData
 				data = f;
 				break;
 			}
-			// [Plugins] Added.
+			// [Plugins] Added start: reads a loaded plugin from the demo.
 			case RuntimeDataType::PLUGIN_STATUS: {
 				PluginStatus p;
 				archive(p.name);
@@ -510,6 +513,7 @@ namespace RuntimeData
 				data = p;
 				break;
 			}
+			// [Plugins] Added end.
 			default: {
 				EngineDevWarning("Read unknown RuntimeDataType %d\n", data_type);
 				break;
@@ -575,7 +579,9 @@ namespace RuntimeData
 		void operator()(const RuntimeData::Edicts& e) const {}
 		void operator()(const RuntimeData::SplitMarker& m) const {}
 		void operator()(const RuntimeData::Flags& f) const {}
-		void operator()(const RuntimeData::PluginStatus& p) const {} // [Plugins] Added.
+		// [Plugins] Added start: nothing to do for plugins when playing a demo.
+		void operator()(const RuntimeData::PluginStatus& p) const {}
+		// [Plugins] Added end.
 
 	private:
 		// bxt commands that should be executed when found during demo playback

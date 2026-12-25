@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include <chrono>
@@ -141,3 +141,4 @@ namespace Plugins
 		std::map<std::string, std::string> errors; // By plugin name, for the list.
 	};
 }
+// [Plugins] Added end.

@@ -1,3 +1,4 @@
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 // The same speed meter as plugins/speed-meter/main.lua, but as a native plugin.
 //
 // Build it as a 32-bit library and put it into bxt_plugins/native-example/:
@@ -52,3 +53,4 @@ BXT_PLUGIN_EXPORT int BXT_CALL bxt_plugin_main(const bxt_api* bxt, bxt_plugin* p
 	api->on(plugin, BXT_EVENT_HUD, draw, NULL);
 	return 1;
 }
+// [Plugins] Added end.

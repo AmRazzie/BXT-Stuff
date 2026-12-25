@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- Names of the tasks that all monsters have, starting with the task number 0.
 -- From HLInspect, licensed under the GNU GPL version 3. See LICENSE.txt.
 
@@ -18,3 +19,4 @@ return {
 	"PlantOnScript", "FaceScript", "WaitRandom", "WaitIndefinite", "StopMoving", "TurnLeft", "TurnRight",
 	"Remember", "Forget", "WaitForMovement",
 }
+-- [Plugins] Added end.

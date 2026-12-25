@@ -1,4 +1,4 @@
-// [Plugins] Added: tests for the plugin system. They run the real plugin code with a fake game.
+// [Plugins] Added start: tests for the plugin system. They run the real plugin code with a fake game.
 
 #include "../../BunnymodXT/stdafx.hpp"
 
@@ -1829,3 +1829,4 @@ int main()
 	std::cout << checks - failures << " of " << checks << " checks passed\n";
 	return failures != 0;
 }
+// [Plugins] Added end.

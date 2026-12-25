@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include <cstdint>
@@ -94,3 +94,4 @@ namespace Plugins
 	// Returns false if the pattern is malformed.
 	bool FindPattern(IEngine& engine, const std::string& module, const std::string& pattern, uintptr_t& address);
 }
+// [Plugins] Added end.

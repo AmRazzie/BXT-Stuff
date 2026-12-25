@@ -12,7 +12,9 @@
 #include "../hud_custom.hpp"
 #include "../triangle_drawing.hpp"
 #include "../discord_integration.hpp"
-#include "../plugins/game_engine.hpp" // [Plugins] Added.
+// [Plugins] Added start: include for the plugins.
+#include "../plugins/game_engine.hpp"
+// [Plugins] Added end.
 #include "../helper_functions.hpp"
 #include <GL/gl.h>
 
@@ -1627,11 +1629,12 @@ HOOK_DEF_2(ClientDLL, void, __cdecl, HUD_Redraw, float, time, int, intermission)
 
 	CustomHud::Draw(time);
 
-	// [Plugins] Added: lets the plugins draw on the HUD.
+	// [Plugins] Added start: lets the plugins draw on the HUD.
 	if (Plugins::AnyLoaded()) {
 		CustomHud::PrepareForPlugins();
 		Plugins::Dispatch(Plugins::Event::HUD);
 	}
+	// [Plugins] Added end.
 }
 
 HOOK_DEF_6(ClientDLL, void, __cdecl, HUD_PostRunCmd, local_state_s*, from, local_state_s*, to, usercmd_s*, cmd, int, runfuncs, double, time, unsigned int, random_seed)
@@ -1689,8 +1692,9 @@ HOOK_DEF_1(ClientDLL, void, __cdecl, HUD_Frame, double, time)
 
 	discord_integration::on_frame();
 
-	// [Plugins] Added.
+	// [Plugins] Added start: lets the plugins act on every frame.
 	Plugins::Dispatch(Plugins::Event::FRAME);
+	// [Plugins] Added end.
 }
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_DrawTransparentTriangles)
@@ -1702,12 +1706,13 @@ HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_DrawTransparentTriangles)
 
 		TriangleDrawing::Draw();
 
-		// [Plugins] Added: lets the plugins draw in the world.
+		// [Plugins] Added start: lets the plugins draw in the world.
 		if (Plugins::AnyLoaded()) {
 			pEngfuncs->pTriAPI->CullFace(TRI_NONE);
 			Plugins::Dispatch(Plugins::Event::WORLD);
 			glLineWidth(1);
 		}
+		// [Plugins] Added end.
 
 		glEnable(GL_TEXTURE_2D);
 

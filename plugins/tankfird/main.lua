@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- The features which Tankfird added to Bunnymod XT, as a plugin.
 -- Original: https://github.com/Tankfird/BunnymodXT/tree/testing
 --
@@ -321,3 +322,4 @@ bxt.on("stuck", function()
 		bxt.set_ground_entity(index)
 	end
 end)
+-- [Plugins] Added end.

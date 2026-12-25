@@ -15,7 +15,9 @@
 #include "../custom_triggers.hpp"
 #include "../splits.hpp"
 #include "../shared.hpp"
-#include "../plugins/game_engine.hpp" // [Plugins] Added.
+// [Plugins] Added start: include for the plugins.
+#include "../plugins/game_engine.hpp"
+// [Plugins] Added end.
 
 #define ALERT(at, format, ...) pEngfuncs->pfnAlertMessage(at, const_cast<char*>(format), ##__VA_ARGS__)
 
@@ -1985,9 +1987,10 @@ HOOK_DEF_0(ServerDLL, int, __cdecl, PM_CheckStuck)
 	}
 	not_stuck_prev_frame = !stuck_cur_frame;
 
-	// [Plugins] Added: lets the plugins act when the player is stuck.
+	// [Plugins] Added start: lets the plugins act when the player is stuck.
 	if (stuck_cur_frame)
 		Plugins::Dispatch(Plugins::Event::STUCK);
+	// [Plugins] Added end.
 
 	return stuck_cur_frame;
 }

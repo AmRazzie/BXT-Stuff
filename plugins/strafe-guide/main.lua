@@ -1,3 +1,4 @@
+-- [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 -- Shows whether you turn too slow or too fast while strafing, and how well your jumps are timed.
 --
 -- The game moves the player once per frame. After each move this script reads the player from the server, and
@@ -515,3 +516,4 @@ bxt.on("hud", function(hud)
 		draw_centered(hud, x, y, scroll_result.text, scroll_result.color)
 	end
 end)
+-- [Plugins] Added end.

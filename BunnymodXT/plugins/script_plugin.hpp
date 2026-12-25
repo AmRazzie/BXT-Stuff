@@ -1,4 +1,4 @@
-// [Plugins] Added: this whole file is new, it isn't in the original Bunnymod XT.
+// [Plugins] Added start: this whole file is new, it isn't in the original Bunnymod XT.
 #pragma once
 
 #include <chrono>
@@ -46,3 +46,4 @@ namespace Plugins
 		std::vector<Vec3> vertices; // Kept between the calls to not allocate it every time.
 	};
 }
+// [Plugins] Added end.
