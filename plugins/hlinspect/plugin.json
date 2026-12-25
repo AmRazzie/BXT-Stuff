@@ -1,0 +1,6 @@
+{
+	"version": "1.0",
+	"author": "HLInspect authors",
+	"description": "Shows monster schedules, routes, sounds, scripted sequences and the node graph. A port of HLInspect.",
+	"api": 1
+}

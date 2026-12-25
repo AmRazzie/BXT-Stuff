@@ -88,11 +88,12 @@ namespace Plugins
 			};
 		}
 
+		// Adding an offset to a wrong pointer can give any number. These become 0, which can't be read.
 		uintptr_t CheckAddress(lua_State* L, int index)
 		{
 			const double address = luaL_checknumber(L, index);
 			if (!(address >= 0 && address <= static_cast<double>(UINTPTR_MAX)))
-				luaL_argerror(L, index, "not an address");
+				return 0;
 			return static_cast<uintptr_t>(address);
 		}
 

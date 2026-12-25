@@ -49,6 +49,12 @@ struct FakeEntity
 		fields[field].vector = value;
 		return *this;
 	}
+	FakeEntity& SetAddress(Field field, uintptr_t value)
+	{
+		fields[field].type = FieldType::ADDRESS;
+		fields[field].address = value;
+		return *this;
+	}
 	FakeEntity& SetEntity(Field field, int value)
 	{
 		fields[field].type = FieldType::ENTITY;
@@ -141,13 +147,26 @@ struct FakeEngine : IEngine
 				continue;
 			if (filter.not_solid != -1 && fields[Field::solid].number == filter.not_solid)
 				continue;
-			if (!filter.classname.empty() && filter.classname != fields[Field::classname].string)
+			const auto value = fields[Field::classname].string;
+			const std::string classname = value ? value : "";
+			if (!filter.classname.empty() && filter.classname.back() == '*') {
+				if (classname.compare(0, filter.classname.size() - 1, filter.classname, 0, filter.classname.size() - 1))
+					continue;
+			} else if (!filter.classname.empty() && filter.classname != classname) {
 				continue;
+			}
 			out.push_back(i);
 		}
 	}
 	bool PlayerInPVS(int) override { return true; }
-	int EntityFromAddress(uintptr_t) override { return -1; }
+	int EntityFromAddress(uintptr_t address) override
+	{
+		for (size_t i = 0; i < entities.size(); ++i)
+			for (const auto field : { Field::private_data, Field::entvars })
+				if (address && entities[i].fields[field].address == address)
+					return static_cast<int>(i);
+		return -1;
+	}
 	TraceInfo Trace(const Vec3& start, const Vec3& end, const TraceOptions& options) override
 	{
 		trace_start = start;
@@ -181,7 +200,7 @@ struct FakeEngine : IEngine
 
 	bool ReadMemory(uintptr_t address, void* out, size_t size) override
 	{
-		if (address < memory || address + size > memory + memory_size)
+		if (address < memory || address - memory > memory_size || size > memory_size - (address - memory))
 			return false;
 		std::memcpy(out, reinterpret_cast<const void*>(address), size);
 		return true;
@@ -193,13 +212,14 @@ struct FakeEngine : IEngine
 		return name == "server";
 	}
 	uintptr_t Symbol(const std::string&, const std::string&) override { return 0; }
-	uintptr_t WorldGraph() override { return 0; }
+	uintptr_t WorldGraph() override { return world_graph; }
 	void* Interface(const char*) override { return nullptr; }
 	bool Hook(void**, void*) override { return false; }
 	void Unhook(void**) override {}
 
 	uintptr_t memory = 0;
 	size_t memory_size = 0;
+	uintptr_t world_graph = 0;
 
 	bool Has(const std::string& text) const { return console.find(text) != std::string::npos; }
 	bool Drew(const std::string& text) const
@@ -721,7 +741,8 @@ static void TestMemory()
 		assert(buffer.readu8(m.read(found, 4), 2) == 0x12)
 		assert(m.read(0, 4) == nil and m.read(base + size - 2, 4) == nil and m.string(16) == nil)
 		assert(m.string(base + 0x1800) == "scientist" and m.string(base + 0x1800, 3) == "sci")
-		assert(not pcall(m.read, -1, 4) and not pcall(m.read, base, 1e12) and not pcall(m.read, 0/0, 4))
+		assert(m.read(-1, 4) == nil and m.read(1e12, 4) == nil and m.read(0/0, 4) == nil and m.string(1e12) == nil)
+		assert(not pcall(m.read, base, 1e12))
 	)");
 	CHECK(game.engine.Has("Loaded plugin test."));
 	if (!game.engine.Has("Loaded plugin test."))
@@ -862,6 +883,214 @@ static void TestTankfird()
 	CHECK(game.manager->AnyLoaded());
 }
 
+// Memory of a fake server library with the functions and objects that the plugin looks for. The state is the offset
+// of m_MonsterState, which is different in the versions of the game.
+static void TestHlinspect(uint32_t state, uint8_t active_sound)
+{
+	Game game;
+	auto& engine = game.engine;
+	std::vector<uint8_t> memory(0x20000);
+	const auto base = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory.data()));
+	engine.memory = reinterpret_cast<uintptr_t>(memory.data());
+	engine.memory_size = memory.size();
+	const auto put = [&](uint32_t offset, auto value) { std::memcpy(&memory[offset], &value, sizeof(value)); };
+	const auto put_vector = [&](uint32_t offset, Vec3 value) { put(offset, value); };
+	const auto code = [&](uint32_t offset, std::initializer_list<int> bytes) {
+		for (const int byte : bytes)
+			memory[offset++] = static_cast<uint8_t>(byte);
+	};
+
+	// CBaseMonster::ChangeSchedule.
+	code(0x1000, { 0x8B, 0x44, 0x24, 0x04, 0x33, 0xD2, 0x89, 0x81 });
+	put(0x1008, state + 0xc);
+	for (const uint32_t i : { 0, 1, 2, 3 }) {
+		code(0x100C + i * 6, { 0x89, 0x91 });
+		put(0x100E + i * 6, std::array<uint32_t, 4>{ state + 0x10, state + 8, 0xF0, 0x268 }[i]);
+	}
+	// CBaseMonster::RouteNew.
+	code(0x1100, { 0x33, 0xC0, 0x89, 0x81, 0, 0, 0, 0, 0x89, 0x81, 0, 0, 0, 0, 0xC3, 0x90, 0x8B, 0x81, 0, 0, 0, 0, 0xC1, 0xE0, 0x04 });
+	put(0x1104, state + 0x14 + 0xc);
+	put(0x110A, state + 0x98);
+	// CSoundEnt::ActiveList.
+	code(0x1200, { 0xA1, 0, 0, 0, 0, 0x85, 0xC0, 0x75, 0x04, 0x83, 0xC8, 0xFF, 0xC3, 0x8B, 0x40, active_sound, 0xC3 });
+	put(0x1201, base + 0x2000);
+
+	// Two sounds, the second one is the last.
+	put(0x2000, base + 0x3000);
+	put(0x3000 + active_sound, 5);
+	const auto pool = 0x3000 + active_sound + 12;
+	put_vector(pool + 5 * 0x20, { 1, 2, 3 });
+	put(pool + 5 * 0x20 + 0xc, 1 | 32);
+	put(pool + 5 * 0x20 + 0x18, 0);
+	put_vector(pool, { 4, 5, 6 });
+	put(pool + 0xc, 4);
+	put(pool + 0x18, -1);
+
+	// A monster in a script, with a schedule and a route of two points.
+	const uint32_t monster = 0x5000, script = 0x6000;
+	put(monster + state, 2);
+	put(monster + state + 0xc, base + 0x7000);
+	put(monster + state + 0x10, 1);
+	put(monster + state + 0x124, base + script);
+	put(monster + state + 0xb0, 5);
+	put(monster + state + 0x98, 1);
+	const auto route = monster + state + 0x14;
+	put(route + 0xc, 1);
+	put_vector(route + 0x10, { 10, 0, 0 });
+	put(route + 0x1c, 1 << 5);
+	put_vector(route + 0x20, { 20, 0, 0 });
+	put(route + 0x2c, 1 << 7);
+	put(route + 0x3c, 1 << 7);
+	put(0x7000, base + 0x7100);
+	put(0x7004, 2);
+	put(0x7010, base + 0x7200);
+	put(0x7108, 18);
+	put(0x710C, 0.5f);
+	std::memcpy(&memory[0x7200], "Chase Enemy", 12);
+	put(script + state + 0x13c, 64.0f);
+	put(script + state + 0x158, 1);
+
+	// Three nodes with two links, one of them through a door.
+	engine.world_graph = base + 0x8000;
+	put(0x8000 + 0xc, base + 0x9000);
+	put(0x8000 + 0x10, base + 0xA000);
+	put(0x8000 + 0x18, 3);
+	put(0x8000 + 0x1c, 2);
+	for (const uint32_t i : { 0, 1, 2 })
+		put_vector(0x9000 + i * 0x58, { i * 100.0f, 0, 0 });
+	put(0xA004, 1);
+	put(0xA018, 1);
+	put(0xA01C, 2);
+	put(0xA020, base + 0xB000);
+
+	engine.entities.resize(6);
+	engine.entities[1].Set(Field::classname, "player").Set(Field::origin, Vec3{});
+	engine.entities[2].Set(Field::classname, "monster_scientist").Set(Field::origin, Vec3{ 5, 6, 7 })
+		.Set(Field::angles, Vec3{ 0, 90, 0 }).Set(Field::mins, Vec3{ -16, -16, 0 }).Set(Field::maxs, Vec3{ 16, 16, 72 })
+		.SetAddress(Field::private_data, base + monster);
+	engine.entities[3].Set(Field::classname, "scripted_sequence").Set(Field::targetname, "script").Set(Field::origin, Vec3{ 9, 9, 9 })
+		.SetAddress(Field::private_data, base + script);
+	engine.entities[4].Set(Field::classname, "func_door").Set(Field::origin, Vec3{}).Set(Field::mins, Vec3{}).Set(Field::maxs, Vec3{ 1, 1, 1 })
+		.SetAddress(Field::entvars, base + 0xB000);
+	engine.entities[5].Set(Field::classname, "info_bigmomma").Set(Field::origin, Vec3{});
+
+	game.Copy("hlinspect");
+	game.manager->SetEnabled(true);
+	CHECK(engine.Has("Loaded plugin hlinspect 1.0."));
+	game.Hud();
+	game.World();
+	CHECK(engine.texts.empty() && engine.drawn.empty());
+
+	engine.trace.entity = 3;
+	game.manager->OnCommand({ "hli_npc_track_add" });
+	CHECK(engine.Has("Aim at a monster."));
+	engine.trace.entity = 2;
+	game.manager->OnCommand({ "hli_npc_track_add" });
+	game.manager->OnCommand({ "hli_npc_track_add" });
+	game.Hud();
+	CHECK(engine.texts.size() == 7);
+	CHECK(engine.Drew("State: Combat") && engine.Drew("Schedule: Chase Enemy") && engine.Drew("Task: RunPath (0.5)"));
+	CHECK(engine.Drew("0 90") && engine.Drew("5 6 7") && engine.Drew("Interruptible") && engine.Drew("In PVS"));
+	engine.console.clear();
+	game.manager->OnCommand({ "hli_npc_track_list" });
+	CHECK(engine.console == "2: monster_scientist\n");
+	game.manager->OnCommand({ "hli_npc_track_del" });
+
+	engine.cvars["hli_sounds"] = "1";
+	game.Hud();
+	CHECK(engine.texts.size() == 2 && engine.Drew("Combat Danger") && engine.Drew("Player"));
+	engine.cvars["hli_sounds"] = "0";
+
+	const auto lines = [&] {
+		std::vector<Vec3> found;
+		for (const auto& drawn : engine.drawn)
+			if (drawn.primitive == Primitive::LINES)
+				found.insert(found.end(), drawn.vertices.begin(), drawn.vertices.end());
+		return found;
+	};
+	engine.cvars["hli_routes"] = "1";
+	game.World();
+	CHECK(lines().size() == 4 && lines()[0].x == 5 && lines()[1].x == 10 && lines()[2].x == 10 && lines()[3].x == 20);
+	engine.cvars["hli_routes"] = "0";
+
+	engine.cvars["hli_sound_links"] = "1";
+	game.World();
+	CHECK(lines().size() == 2 && lines()[0].x == 5 && lines()[1].x == 1 && lines()[1].z == 3);
+	engine.cvars["hli_sound_links"] = "0";
+
+	engine.cvars["hli_nodes"] = "1";
+	game.World();
+	CHECK(lines().size() == 4 && lines()[1].x == 100 && lines()[3].x == 200);
+	// Two parts for each of the three nodes, the links and the door.
+	const auto with_links = engine.drawn.size();
+	engine.cvars["hli_node_links"] = "0";
+	game.World();
+	CHECK(engine.drawn.size() == 6 && with_links == 8);
+	engine.cvars["hli_nodes"] = "0";
+
+	engine.cvars["hli_cine"] = "1";
+	game.World();
+	CHECK(lines().size() == 2 && lines()[0].x == 9 && lines()[1].x == 5);
+	// Upside down, because it's interruptible.
+	CHECK(engine.drawn[0].vertices[0].z == 29 && engine.drawn[1].vertices[0].z == 9);
+	const auto without_radius = engine.drawn.size();
+	game.manager->OnCommand({ "hli_cine_radius_nearest_add" });
+	CHECK(engine.Has("Showing the radius of 3: scripted_sequence - script"));
+	game.World();
+	CHECK(engine.drawn.size() > without_radius);
+	float top = 0;
+	for (const auto& drawn : engine.drawn)
+		for (const auto& vertex : drawn.vertices)
+			top = std::max(top, vertex.z);
+	CHECK(Near(top, 9 + 64));
+	game.manager->OnCommand({ "hli_cine_radius_nearest_del" });
+	game.World();
+	CHECK(engine.drawn.size() == without_radius);
+	game.manager->OnCommand({ "hli_cine_radius_all" });
+	game.World();
+	CHECK(engine.drawn.size() > without_radius);
+	game.manager->OnCommand({ "hli_cine_radius_clear" });
+	engine.cvars["hli_cine"] = "0";
+
+	engine.cvars["hli_bbox"] = "1";
+	engine.cvars["hli_bigmomma"] = "1";
+	game.World();
+	CHECK(engine.drawn.size() == 3);
+	engine.console.clear();
+	game.manager->OnCommand({ "hli_status" });
+	CHECK(engine.Has("Monsters: Half-Life, m_MonsterState at 0x") && engine.Has("Routes: found") && engine.Has("Sounds: found"));
+
+	// Everything on with broken pointers, with an unknown game library and without a server.
+	for (const auto name : { "nodes", "node_links", "cine", "routes", "sounds", "sound_links" })
+		engine.cvars["hli_" + std::string(name)] = "1";
+	game.manager->OnCommand({ "hli_npc_track_add" });
+	const auto all = [&] {
+		game.Hud();
+		game.World();
+		CHECK(game.manager->AnyLoaded());
+		if (!game.manager->AnyLoaded())
+			std::cout << engine.console;
+	};
+	std::fill(memory.begin() + 0x2000, memory.end(), 0xFF);
+	all();
+	std::fill(memory.begin() + 0x2000, memory.end(), 0x7F);
+	all();
+	std::fill(memory.begin(), memory.end(), 0);
+	engine.memory_size -= 0x1000;
+	engine.console.clear();
+	all();
+	all();
+	CHECK(engine.console.find("isn't supported") != std::string::npos);
+	CHECK(engine.console.find("isn't supported") == engine.console.rfind("isn't supported"));
+	engine.active = false;
+	all();
+	for (const auto name : { "npc_track_add", "npc_track_list", "npc_track_del", "cine_radius_nearest_add", "cine_radius_nearest_del", "status" })
+		game.manager->OnCommand({ "hli_" + std::string(name) });
+	CHECK(game.manager->AnyLoaded());
+	if (!game.manager->AnyLoaded())
+		std::cout << engine.console;
+}
+
 static void TestNative()
 {
 	Game game;
@@ -930,6 +1159,9 @@ int main()
 	TestMemory();
 	TestSpeedMeter();
 	TestTankfird();
+	TestHlinspect(0x138, 0x24); // WON.
+	TestHlinspect(0x16c, 0x58); // Steam.
+	TestHlinspect(0x160, 0x58); // A version with other offsets.
 	TestNative();
 	MeasureTime();
 	std::cout << checks - failures << " of " << checks << " checks passed\n";
