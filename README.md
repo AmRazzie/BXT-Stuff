@@ -29,9 +29,9 @@ Original files where code was only added:
 | --- | --- |
 | `.gitmodules` | The Luau submodule |
 | `BunnymodXT/hud_custom.cpp`, `BunnymodXT/hud_custom.hpp` | Tells plugins when the timer starts, stops and resets, and lets them draw text and read the player's info |
-| `BunnymodXT/modules/ClientDLL.cpp` | Runs plugins every frame, and when drawing the HUD and the world |
-| `BunnymodXT/modules/HwDLL.cpp`, `BunnymodXT/modules/HwDLL.hpp` | The plugin commands, turning plugins on at the start and unloading them at the end, telling them when a map loads, and recording them in demos |
-| `BunnymodXT/modules/ServerDLL.cpp`, `BunnymodXT/modules/ServerDLL.hpp` | Tells plugins when the player is stuck |
+| `BunnymodXT/modules/ClientDLL.cpp` | Runs plugins every frame, and when drawing the HUD and the world. Draws the view of a plugin's camera after the player's view, and keeps entities that are only for the camera out of the player's view |
+| `BunnymodXT/modules/HwDLL.cpp`, `BunnymodXT/modules/HwDLL.hpp` | The plugin commands, turning plugins on at the start and unloading them at the end, telling them when a map loads, and recording them in demos. Gives a plugin's camera its own field of view, without the weapon and the screen fade |
+| `BunnymodXT/modules/ServerDLL.cpp`, `BunnymodXT/modules/ServerDLL.hpp` | Tells plugins when the player is stuck. Also sends the entities near a plugin's camera to the player |
 | `BunnymodXT/runtime_data.cpp` | Writes plugins to demos and reads them |
 | `README.md` | This section |
 

@@ -144,6 +144,16 @@ namespace Plugins
 		LINES,
 	};
 
+	// A second view of the level in a part of the screen.
+	struct CameraView
+	{
+		Vec3 origin = {}, angles = {};
+		int x = 0, y = 0, width = 0, height = 0; // On the HUD, from the top left corner.
+		float fov = 90; // Horizontal.
+		bool player = true; // Whether it shows the player.
+		bool far_entities = true; // Whether it shows entities that the player's position can't see.
+	};
+
 	class CVar;
 
 	class IEngine
@@ -199,6 +209,9 @@ namespace Plugins
 		virtual void SetColor(const Color& color) = 0;
 		virtual void SetLineWidth(float width) = 0;
 		virtual void DrawVertices(Primitive primitive, const Vec3* vertices, size_t count) = 0;
+
+		// There's one camera for all plugins. nullptr removes it. Returns false if another plugin has it.
+		virtual bool SetCamera(const void* owner, const CameraView* view) = 0;
 
 		// Returns false instead of crashing if the memory can't be read.
 		virtual bool ReadMemory(uintptr_t address, void* out, size_t size) = 0;

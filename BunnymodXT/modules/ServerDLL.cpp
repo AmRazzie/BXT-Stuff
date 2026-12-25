@@ -2579,6 +2579,17 @@ HOOK_DEF_7(ServerDLL, int, __cdecl, AddToFullPack, struct entity_state_s*, state
 
 	auto ret = ORIG_AddToFullPack(state, e, ent, host, hostflags, player, pSet);
 
+	// [Plugins] Added start: also sends the entities near the camera of the plugins.
+	if (host == HwDLL::GetInstance().GetPlayerEdict()) {
+		auto& camera = Plugins::GetCamera();
+		if (const auto camera_set = camera.CheckEntity(e, ret != 0, pSet)) {
+			ret = ORIG_AddToFullPack(state, e, ent, host, hostflags, player, camera_set);
+			if (ret)
+				camera.AddedEntity(e);
+		}
+	}
+	// [Plugins] Added end.
+
 	ent->v.effects = oldEffects;
 	ent->v.rendermode = oldRendermode;
 	ent->v.rendercolor = oldRenderColor;

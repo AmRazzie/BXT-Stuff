@@ -57,6 +57,102 @@ namespace Plugins
 		}
 	}
 
+	// What the camera needs from the game.
+	class CameraGame : public Camera::Game
+	{
+	public:
+		cl_entity_t* ViewModel() override
+		{
+			const auto functions = ClientDLL::GetInstance().pEngfuncs;
+			return functions ? functions->GetViewModel() : nullptr;
+		}
+
+		cl_entity_t* LocalPlayer() override
+		{
+			const auto functions = ClientDLL::GetInstance().pEngfuncs;
+			return functions ? functions->GetLocalPlayer() : nullptr;
+		}
+
+		void AddVisibleEntity(int type, cl_entity_t* entity) override
+		{
+			if (const auto functions = ClientDLL::GetInstance().pEngfuncs)
+				functions->CL_CreateVisibleEntity(type, entity);
+		}
+
+		bool LocalServer() override
+		{
+			const auto functions = ClientDLL::GetInstance().pEngfuncs;
+			return HwDLL::GetInstance().IsActive() && functions && !functions->pDemoAPI->IsPlayingback();
+		}
+
+		bool VisibleSet(const Vec3& origin, unsigned char* player_set, std::vector<unsigned char>& out) override
+		{
+			const auto client = ClientDLL::GetInstance().pEngfuncs;
+			const auto server = ServerDLL::GetInstance().pEngfuncs;
+			const auto world = client ? client->GetEntityByIndex(0) : nullptr;
+			if (!server || !world || !world->model || world->model->numleafs <= 0)
+				return false;
+
+			// One bit for each leaf, rounded up like in the engine.
+			const size_t size = static_cast<size_t>((world->model->numleafs + 31) >> 3);
+			// The engine has one buffer for this, which already has the player's set.
+			const std::vector<unsigned char> saved(player_set, player_set + size);
+			float point[] = { origin.x, origin.y, origin.z };
+			const auto result = server->pfnSetFatPVS(point);
+			if (result)
+				out.assign(result, result + size);
+			std::copy(saved.begin(), saved.end(), player_set);
+			return result != nullptr;
+		}
+
+		int CountVisible(unsigned char* player_set) override
+		{
+			const auto& hw = HwDLL::GetInstance();
+			const auto server = ServerDLL::GetInstance().pEngfuncs;
+			edict_t* edicts;
+			const int count = hw.GetEdicts(&edicts);
+			int visible = 0;
+			for (int i = 1; i < count; ++i) {
+				const auto ent = edicts + i;
+				if (hw.IsValidEdict(ent) && ent->v.modelindex && !(ent->v.effects & EF_NODRAW)
+					&& server->pfnCheckVisibility(ent, player_set))
+					++visible;
+			}
+			return visible;
+		}
+
+		void GetViewport(int viewport[4]) override
+		{
+			glGetIntegerv(GL_VIEWPORT, viewport);
+		}
+
+		void SetScissor(const int* rectangle) override
+		{
+			if (rectangle) {
+				glEnable(GL_SCISSOR_TEST);
+				glScissor(rectangle[0], rectangle[1], rectangle[2], rectangle[3]);
+			} else {
+				glDisable(GL_SCISSOR_TEST);
+			}
+		}
+
+		void ClearToBlack() override
+		{
+			float color[4];
+			glGetFloatv(GL_COLOR_CLEAR_VALUE, color);
+			glClearColor(0, 0, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glClearColor(color[0], color[1], color[2], color[3]);
+		}
+	};
+
+	Camera& GetCamera()
+	{
+		// Not deleted, like the ones above.
+		static const auto camera = new Camera(*new CameraGame());
+		return *camera;
+	}
+
 	Manager& GetManager()
 	{
 		if (!manager) {
@@ -530,6 +626,11 @@ namespace Plugins
 		for (size_t i = 0; i < count; ++i)
 			api->Vertex3f(vertices[i].x, vertices[i].y, vertices[i].z);
 		api->End();
+	}
+
+	bool GameEngine::SetCamera(const void* owner, const CameraView* view)
+	{
+		return GetCamera().Set(owner, view);
 	}
 
 	bool GameEngine::ReadMemory(uintptr_t address, void* out, size_t size)

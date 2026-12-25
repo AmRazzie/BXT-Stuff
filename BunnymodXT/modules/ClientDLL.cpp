@@ -1469,6 +1469,11 @@ HOOK_DEF_2(ClientDLL, void, __cdecl, PM_Move, struct playermove_s*, ppmove, int,
 
 HOOK_DEF_1(ClientDLL, void, __cdecl, V_CalcRefdef, ref_params_t*, pparams)
 {
+	// [Plugins] Added start: the camera of the plugins has its own view.
+	if (Plugins::GetCamera().BeginView(*pparams, ORIG_CL_IsThirdPerson && HOOKED_CL_IsThirdPerson()))
+		return;
+	// [Plugins] Added end.
+
 	if (CVars::bxt_remove_punchangles.GetBool() && CVars::sv_cheats.GetBool()) {
 		pparams->punchangle[0] = 0.0f;
 		pparams->punchangle[1] = 0.0f;
@@ -1582,6 +1587,10 @@ HOOK_DEF_1(ClientDLL, void, __cdecl, V_CalcRefdef, ref_params_t*, pparams)
 	last_viewforward = pparams->forward;
 	last_viewright = pparams->right;
 	last_viewup = pparams->up;
+
+	// [Plugins] Added start: asks the engine for the view of the camera after this one.
+	Plugins::GetCamera().EndPlayerView(*pparams);
+	// [Plugins] Added end.
 }
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Init)
@@ -1601,6 +1610,10 @@ HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Init)
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_VidInit)
 {
+	// [Plugins] Added start: the camera of the plugins can't use the entities of the last map.
+	Plugins::GetCamera().ForgetEntities();
+	// [Plugins] Added end.
+
 	ORIG_HUD_VidInit();
 
 	CustomHud::InitIfNecessary();
@@ -1619,6 +1632,10 @@ HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_Reset)
 
 HOOK_DEF_2(ClientDLL, void, __cdecl, HUD_Redraw, float, time, int, intermission)
 {
+	// [Plugins] Added start: all views are drawn.
+	Plugins::GetCamera().EndFrame();
+	// [Plugins] Added end.
+
 	custom_hud_color_set = false;
 
 	if (sscanf(CVars::bxt_hud_game_color.GetString().c_str(), "%hhu %hhu %hhu", &custom_r, &custom_g, &custom_b) == 3)
@@ -1675,6 +1692,10 @@ HOOK_DEF_6(ClientDLL, void, __cdecl, HUD_PostRunCmd, local_state_s*, from, local
 
 HOOK_DEF_1(ClientDLL, void, __cdecl, HUD_Frame, double, time)
 {
+	// [Plugins] Added start: all views of the last frame are drawn, also if there was no HUD.
+	Plugins::GetCamera().EndFrame();
+	// [Plugins] Added end.
+
 	ORIG_HUD_Frame(time);
 
 	static bool check_forcehltv = true;
@@ -1699,6 +1720,16 @@ HOOK_DEF_1(ClientDLL, void, __cdecl, HUD_Frame, double, time)
 
 HOOK_DEF_0(ClientDLL, void, __cdecl, HUD_DrawTransparentTriangles)
 {
+	// [Plugins] Added start: the camera of the plugins only shows what the game draws.
+	auto& camera = Plugins::GetCamera();
+	if (!camera.DrawingPlayer()) {
+		if (camera.DrawingCamera())
+			ORIG_HUD_DrawTransparentTriangles();
+		camera.EndTriangles();
+		return;
+	}
+	// [Plugins] Added end.
+
 	ORIG_HUD_DrawTransparentTriangles();
 
 	if (pEngfuncs) {
@@ -1963,6 +1994,15 @@ HOOK_DEF_3(ClientDLL, int, __cdecl, HUD_AddEntity, int, type, cl_entity_s*, ent,
 				return 0;
 		}
 	}
+
+	// [Plugins] Added start: entities that are only there for the camera of the plugins stay out of the player's view.
+	auto& camera = Plugins::GetCamera();
+	if (camera.IsOnlyForCamera(type, ent)) {
+		if (ORIG_HUD_AddEntity(type, ent, modelname))
+			camera.KeepForCamera(type, ent);
+		return 0;
+	}
+	// [Plugins] Added end.
 
 	return ORIG_HUD_AddEntity(type, ent, modelname);
 }

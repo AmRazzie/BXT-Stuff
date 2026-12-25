@@ -39,6 +39,7 @@ Included here:
 - `tankfird`: the features from Tankfird's version of Bunnymod XT.
 - `hlinspect`: shows monster schedules, routes, sounds, scripted sequences and nodes. A port of HLInspect, under the GNU GPL version 3.
 - `strafe-guide`: shows whether you strafe too slow or too fast, the timing of your jumps and scrolling, and the time you lose.
+- `camera`: a camera you place in the level, with its view in a corner of the screen.
 - `native-example`: the speed meter as a native plugin, which has to be compiled first.
 
 ## Writing a script
@@ -60,7 +61,7 @@ Commands and variables have the same name in the console as in the script, so fe
 
 If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't start programs, and the only files they can write are text files in their own folder.
 
-The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `2`:
+The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `3`:
 
 ```json
 { "version": "1.0", "author": "You", "description": "What it does.", "api": 1 }
@@ -125,6 +126,20 @@ In the `"world"` event:
 | `world:triangles(points)` | |
 | `world:box(corner, corner)`, `world:wirebox(corner, corner)` | |
 | `world:pyramid(base, width, height)`, `world:sphere(center, radius)` | |
+
+### Camera
+
+`bxt.camera(options)` shows a second view of the level in a part of the screen, until the plugin is unloaded or calls `bxt.camera(nil)`. It returns `false` if another plugin is using the camera. Needs API 3.
+
+| Option | |
+| --- | --- |
+| `origin`, `angles` | Vectors with the position and the direction. |
+| `x`, `y`, `width`, `height` | The place on the HUD, which must be inside the screen. |
+| `fov` | Horizontal field of view from 10 to 150, `90` by default. |
+| `player` | Whether it shows the player, `true` by default. |
+| `far_entities` | Whether it shows entities outside the player's PVS, `true` by default. |
+
+The `"world"` event only draws in the player's view.
 
 ### Entities
 
