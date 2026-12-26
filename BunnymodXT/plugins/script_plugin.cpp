@@ -20,6 +20,7 @@ namespace Plugins
 		constexpr std::chrono::milliseconds CALL_TIME_LIMIT(250);
 		constexpr size_t MAX_MEMORY_READ = 4 * 1024 * 1024;
 		constexpr size_t MAX_TEXT_WRITE = 1024 * 1024;
+		constexpr size_t MAX_SHARED = 64 * 1024;
 
 		constexpr int TAG_CVAR = 1;
 		constexpr int TAG_ENTITY = 2;
@@ -314,6 +315,33 @@ namespace Plugins
 			if (!written)
 				luaL_error(L, "can't write to %s.txt", name.c_str());
 			return 0;
+		}
+
+		// bxt.share(text) and bxt.shared(plugin), for plugins that work together.
+		static int Share(lua_State* L)
+		{
+			auto& self = Self(L);
+			if (lua_isnoneornil(L, 1)) {
+				self.shared.reset();
+				return 0;
+			}
+			const auto text = CheckString(L, 1);
+			if (text.size() > MAX_SHARED)
+				luaL_argerror(L, 1, "the text is too long");
+			if (self.shared)
+				*self.shared = text;
+			else
+				self.shared = std::make_unique<std::string>(text);
+			return 0;
+		}
+
+		static int Shared(lua_State* L)
+		{
+			const auto text = Self(L).manager.Shared(CheckString(L, 1));
+			if (!text)
+				return 0;
+			lua_pushlstring(L, text->data(), text->size());
+			return 1;
 		}
 
 		static int Date(lua_State* L)
@@ -1104,6 +1132,8 @@ namespace Plugins
 				{ "cvar", AddCVar },
 				{ "getcvar", GetCVar },
 				{ "append_text", AppendText },
+				{ "share", Share },
+				{ "shared", Shared },
 				{ "date", Date },
 				{ "build", Build },
 				{ "time", Time },

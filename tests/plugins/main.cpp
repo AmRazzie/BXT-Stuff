@@ -942,6 +942,29 @@ static void TestFiles()
 	CHECK(game.engine.Has("the text is too long"));
 }
 
+static void TestSharing()
+{
+	Game game;
+	game.Write("a/main.lua", "bxt.command('bxt_a_share', function(text) bxt.share(text) end) bxt.share('first')");
+	game.Write("b/main.lua", "bxt.command('bxt_b_print', function(name) print('shared', bxt.shared(name)) end)");
+	game.manager->SetEnabled(true);
+	const auto shared = [&](const std::string& name) {
+		game.engine.console.clear();
+		game.manager->OnCommand({ "bxt_b_print", name });
+		return game.engine.console;
+	};
+	CHECK(shared("a") == "shared first\n");
+	game.manager->OnCommand({ "bxt_a_share", "second" });
+	CHECK(shared("A") == "shared second\n");
+	CHECK(shared("b") == "shared\n");
+	CHECK(shared("missing") == "shared\n");
+	game.manager->OnCommand({ "bxt_a_share" });
+	CHECK(shared("a") == "shared\n");
+	game.manager->OnCommand({ "bxt_a_share", "third" });
+	CHECK(game.manager->Unload("a"));
+	CHECK(shared("a") == "shared\n");
+}
+
 static void TestSpeedMeter()
 {
 	Game game;
@@ -1899,6 +1922,7 @@ int main()
 	TestApi();
 	TestMemory();
 	TestFiles();
+	TestSharing();
 	TestSpeedMeter();
 	TestTankfird();
 	TestStrafeGuide();

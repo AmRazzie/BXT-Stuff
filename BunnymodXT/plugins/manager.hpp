@@ -54,6 +54,8 @@ namespace Plugins
 		bool AddCommand(Plugin& plugin, const std::string& name, int handler, std::string& error);
 		CVar* AddCVar(Plugin& plugin, const std::string& name, const std::string& default_value, std::string& error);
 		IEngine& Engine() const { return engine; }
+		// The text that a loaded plugin shares with the others, or null.
+		const std::string* Shared(const std::string& name);
 
 		struct Loaded
 		{

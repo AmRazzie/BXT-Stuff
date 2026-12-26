@@ -335,6 +335,12 @@ namespace Plugins
 		return nullptr;
 	}
 
+	const std::string* Manager::Shared(const std::string& name)
+	{
+		const auto entry = Find(name);
+		return entry && !entry->failed ? entry->plugin->shared.get() : nullptr;
+	}
+
 	bool Manager::Load(const std::string& name)
 	{
 		if (!enabled) {

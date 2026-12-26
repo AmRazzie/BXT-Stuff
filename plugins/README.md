@@ -80,6 +80,8 @@ Positions, velocities and angles are Luau [vectors](https://luau.org/library#vec
 | `bxt.append_text(name, text)` | Adds text to the end of `name.txt` in the plugin's folder. Needs API 2. |
 | `bxt.date()` | The date and time of the computer, such as `2026-01-31 18:30:00`. Needs API 2. |
 | `bxt.clock()` | Seconds, for measuring how long something takes. Unlike `bxt.time()` it also changes during a frame. Needs API 4. |
+| `bxt.share(text)` | Lets the other scripts read the text. `nil` takes it back, and so does unloading the plugin. Needs API 4. |
+| `bxt.shared(plugin)` | The text that another script shares, or `nil`. The name is the one of its folder. Needs API 4. |
 | `require("file")` | Runs `file.lua` from the plugin's folder once and returns what it returned. |
 | `bxt.time()`, `bxt.map()`, `bxt.build()` | Game time, map name, and engine build such as `6153`. |
 | `bxt.timer()` | The BXT timer in seconds, and whether it's running. |
