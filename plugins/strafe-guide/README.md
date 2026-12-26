@@ -4,7 +4,7 @@ Shows how good your strafes, jumps and scrolling are while you play, and how muc
 
 ## Getting started
 
-1. Copy the `strafe-guide` folder to `bxt_plugins`, next to `BunnymodXT.dll`.
+1. Copy the `strafe-guide` folder to `bxt_plugins`, next to `BunnymodXT-Plugin.dll`.
 2. Run `bxt_plugins_enable 1` in the console. If plugins are already on, run `bxt_plugin_load strafe-guide` instead.
 3. Start a map and bunnyhop. The text appears under the crosshair.
 4. Run `bxt_strafe_guide_stats` to see how you did.

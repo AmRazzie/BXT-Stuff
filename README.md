@@ -1,4 +1,7 @@
-# Bunnymod XT
+<!-- [Plugins] Changed start: the name of this fork. -->
+<!-- [Plugins] Original: # Bunnymod XT -->
+# BunnymodXT-Plugin
+<!-- [Plugins] Changed end. -->
 
 ### VAC BAN WARNING: Do NOT connect to servers with this injected, or you might get VAC banned!
 
@@ -12,6 +15,16 @@ Bunnymod XT provides state-of-the-art speedrunning and TASing features and utili
 ## Plugins
 This fork can load plugins from the `bxt_plugins` folder next to the Bunnymod XT library. See [plugins/README.md](plugins/README.md) for how to use and write them.
 
+### Starting the game
+
+This fork's DLL is `BunnymodXT-Plugin.dll`. The [injector](https://github.com/YaLTeR/BunnymodXT-Injector) looks for `BunnymodXT.dll` unless you tell it the name, so add `-dllname` right after `Injector.exe` in your shortcut or `.bat` file:
+
+    Injector.exe -dllname BunnymodXT-Plugin.dll "C:\path\to\Half-Life\hl.exe" -game valve
+
+Other tools, such as [bxt-rs](https://github.com/YaLTeR/bxt-rs) with its TAS editor, only work with a DLL called `BunnymodXT.dll`. The injector also doesn't load `bxt_rs.dll` together with `-dllname`. If you use them, rename the file to `BunnymodXT.dll`. Everything works the same with that name, and the injector doesn't need `-dllname` then.
+
+On Linux the library is still called `libBunnymodXT.so`, because the launcher and bxt-rs look for that name.
+
 ### What's different from the original
 
 In the code, `[Plugins] Added start` and `[Plugins] Added end` are around everything that was added, and `[Plugins] Changed start` and `[Plugins] Changed end` are around the changed lines, together with the original line.
@@ -21,7 +34,10 @@ Files with changed lines:
 | File | Changed | Added |
 | --- | --- | --- |
 | `BunnymodXT/runtime_data.hpp` | `PluginStatus` at the end of the types of data in demos | The name, version and hash of a plugin in a demo |
-| `CMakeLists.txt` | Links with Luau, and with `dl` on Linux | Builds Luau, the plugin system and its tests |
+| `CMakeLists.txt` | Links with Luau, and with `dl` on Linux | Builds Luau, the plugin system and its tests, and names the DLL `BunnymodXT-Plugin.dll` |
+| `.github/workflows/main.yml` | The name of the DLL and its downloads | |
+| `tests/tas/example-windows-launcher.bat`, `tests/tas/README.md` | The name of the DLL | |
+| `README.md` | The title | The Plugins section |
 
 Original files where code was only added:
 
@@ -34,7 +50,6 @@ Original files where code was only added:
 | `BunnymodXT/modules/ServerDLL.cpp`, `BunnymodXT/modules/ServerDLL.hpp` | Tells plugins when the player is stuck |
 | `BunnymodXT/stdafx.hpp` | Lets native plugins use every hook that is made with the `HOOK_DECL` and `HOOK_DEF` macros |
 | `BunnymodXT/runtime_data.cpp` | Writes plugins to demos and reads them |
-| `README.md` | This section |
 
 New files and folders:
 

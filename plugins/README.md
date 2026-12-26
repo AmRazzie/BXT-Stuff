@@ -2,7 +2,7 @@
 
 ## Using plugins
 
-1. Make a folder called `bxt_plugins` next to `BunnymodXT.dll` (or `libBunnymodXT.so` on Linux).
+1. Make a folder called `bxt_plugins` next to `BunnymodXT-Plugin.dll` (or `libBunnymodXT.so` on Linux).
 2. Copy the plugin's folder into it, for example `bxt_plugins/tankfird/main.lua`.
 3. Run `bxt_plugins_enable 1` in the console. You only need to do this once.
 
