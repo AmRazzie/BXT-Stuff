@@ -100,6 +100,7 @@ namespace Plugins
 	{
 		int hull = 0; // 0 point, 1 standing, 2 large monster, 3 ducking.
 		int entity = -1; // Trace with the hull of this entity instead of the one above.
+		int only = -1; // Only this entity can be hit, even if it isn't solid. Works with point and player hulls.
 		bool ignore_monsters = false;
 		int ignore = -1; // -1 for the player.
 	};

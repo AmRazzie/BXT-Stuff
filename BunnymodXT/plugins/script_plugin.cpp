@@ -340,6 +340,14 @@ namespace Plugins
 			return 1;
 		}
 
+		// Unlike the game time, this also changes during a frame. It's for measuring how long something takes.
+		static int Clock(lua_State* L)
+		{
+			const auto now = std::chrono::steady_clock::now().time_since_epoch();
+			lua_pushnumber(L, std::chrono::duration<double>(now).count());
+			return 1;
+		}
+
 		static int Map(lua_State* L)
 		{
 			const auto name = Engine(L).MapName();
@@ -602,7 +610,9 @@ namespace Plugins
 
 				options.ignore_monsters = BoolOption(L, 3, "ignore_monsters");
 
-				const std::pair<const char*, int*> entities[] = { { "entity", &options.entity }, { "ignore", &options.ignore } };
+				const std::pair<const char*, int*> entities[] = {
+					{ "entity", &options.entity }, { "ignore", &options.ignore }, { "only", &options.only },
+				};
 				for (const auto& option : entities) {
 					lua_getfield(L, 3, option.first);
 					if (!lua_isnil(L, -1))
@@ -1097,6 +1107,7 @@ namespace Plugins
 				{ "date", Date },
 				{ "build", Build },
 				{ "time", Time },
+				{ "clock", Clock },
 				{ "map", Map },
 				{ "timer", Timer },
 				{ "player", Player },

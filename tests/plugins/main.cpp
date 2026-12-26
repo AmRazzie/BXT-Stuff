@@ -765,7 +765,9 @@ static void TestApi()
 		assert(not ok and string.find(err, "requires itself"), err)
 
 		assert(bxt.getcvar("sv_cheats") == "0" and bxt.getcvar("nope") == nil and tonumber(bxt.getcvar("nope")) == nil)
-		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 3)
+		assert(bxt.build() == 6153 and bxt.time() == 12.5 and bxt.map() == "c1a0" and bxt.plugin == "test" and bxt.api == 4)
+		local clock = bxt.clock()
+		assert(clock > 0 and bxt.clock() >= clock)
 		local seconds, running = bxt.timer()
 		assert(seconds == 61.5 and running)
 
@@ -794,6 +796,7 @@ static void TestApi()
 		bxt.run("echo hello")
 		bxt.on("map", function(name) print("map", name) end)
 		bxt.on("timer", function(state) print("timer", state) end)
+		bxt.command("bxt_test_trace", function() bxt.trace(vector.zero, vector.one, { hull = "duck", only = doors[1] }) end)
 		bxt.command("bxt_test_door", function() print("door", doors[1].valid, doors[1].health) end)
 		local kept
 		bxt.on("hud", function(hud)
@@ -831,6 +834,11 @@ static void TestApi()
 	game.manager->Dispatch(Event::MAP, "c2a1");
 	game.manager->Dispatch(Event::TIMER, "stop");
 	CHECK(engine.Has("map c2a1\ntimer stop"));
+
+	// Trace against one entity.
+	engine.trace.entity = -1;
+	game.manager->OnCommand({ "bxt_test_trace" });
+	CHECK(engine.trace_options.only == 3 && engine.trace_options.hull == 3 && engine.trace_options.entity == -1);
 
 	// An entity that was removed, or replaced by another one.
 	game.manager->OnCommand({ "bxt_test_door" });

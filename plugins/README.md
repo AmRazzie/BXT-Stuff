@@ -60,7 +60,7 @@ Commands and variables have the same name in the console as in the script, so fe
 
 If a script has an error, it's unloaded, and the console shows the file and the line. The same happens if one call takes longer than 250 ms, or if the script uses more than 64 MB of memory. Scripts can't start programs, and the only files they can write are text files in their own folder.
 
-The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `3`:
+The optional `plugin.json` has text for `bxt_plugin_list`. `api` is the lowest plugin API version the plugin needs, currently `4`:
 
 ```json
 { "version": "1.0", "author": "You", "description": "What it does.", "api": 1 }
@@ -79,6 +79,7 @@ Positions, velocities and angles are Luau [vectors](https://luau.org/library#vec
 | `bxt.getcvar(name)` | The value of any variable in the game as a string, or `nil`. |
 | `bxt.append_text(name, text)` | Adds text to the end of `name.txt` in the plugin's folder. Needs API 2. |
 | `bxt.date()` | The date and time of the computer, such as `2026-01-31 18:30:00`. Needs API 2. |
+| `bxt.clock()` | Seconds, for measuring how long something takes. Unlike `bxt.time()` it also changes during a frame. Needs API 4. |
 | `require("file")` | Runs `file.lua` from the plugin's folder once and returns what it returned. |
 | `bxt.time()`, `bxt.map()`, `bxt.build()` | Game time, map name, and engine build such as `6153`. |
 | `bxt.timer()` | The BXT timer in seconds, and whether it's running. |
@@ -134,7 +135,7 @@ These need a running server, so they return `nil` or an empty list in demos and 
 | --- | --- |
 | `bxt.entities([filter])` | An array of entities. The filter is a class name, or a table with any of `classname` (`"monster_*"` matches a prefix), `min`, `max`, `movetype`, `solid`, `not_solid` and `rotating`. It's faster than checking them in the script. |
 | `bxt.entity(number)`, `bxt.player_entity()` | |
-| `bxt.trace(from, to [, options])` | Options: `hull` (`"point"`, `"stand"`, `"duck"`, `"large"`), `entity` (use its size instead of a hull), `ignore` (the player by default), `ignore_monsters`. Returns `fraction`, `endpos`, `normal`, `entity`, `all_solid`, `start_solid`, `in_open`, `in_water`, `plane_distance` and `hitgroup`. |
+| `bxt.trace(from, to [, options])` | Options: `hull` (`"point"`, `"stand"`, `"duck"`, `"large"`), `entity` (use its size instead of a hull), `ignore` (the player by default), `ignore_monsters`, and `only` (just this entity, even if it's a trigger that isn't solid, needs API 4). Returns `fraction`, `endpos`, `normal`, `entity`, `all_solid`, `start_solid`, `in_open`, `in_water`, `plane_distance` and `hitgroup`. |
 | `bxt.in_pvs(entity)` | Whether the entity's eyes are in the area potentially visible from the camera. |
 | `bxt.move()` | The player movement state: `on_ground`, `count`, and `physents` with `index`, `name`, `info`, `active` and `entity`. |
 
