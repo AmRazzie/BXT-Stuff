@@ -6,12 +6,15 @@ You will need Python 3 and a Steam Half-Life installation. GoldSource Package
 will work. HD models must be *disabled*, otherwise the tests won't sync (as HD
 models change the NPC collision).
 
+<!-- [Plugins] Changed start: the new name of the DLL. -->
+<!-- [Plugins] Original: `example-windows-launcher.bat`: it needs `BunnymodXT.dll` and `Injector.exe` in -->
 You will also need a script that launches Half-Life with Bunnymod XT injected,
 passing the command-line arguments through to Half-Life, and then waiting until
 Half-Life quits. For Windows, you can find an example script in
-`example-windows-launcher.bat`: it needs `BunnymodXT.dll` and `Injector.exe` in
+`example-windows-launcher.bat`: it needs `BunnymodXT-Plugin.dll` and `Injector.exe` in
 the same folder as the script itself, and you will need to change the `hl.exe`
 path inside the script. For Linux, the usual `runhl.sh` will do.
+<!-- [Plugins] Changed end. -->
 
 To run the tests, use `run-tests.py --windows path/to/launcher.bat` or
 `run-tests.py --linux path/to/launcher.sh` depending on your OS.

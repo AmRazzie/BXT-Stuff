@@ -249,6 +249,13 @@ set_target_properties(BunnymodXT PROPERTIES
 	CXX_STANDARD 17
 	CXX_STANDARD_REQUIRED ON)
 
+# [Plugins] Added start: the name of this fork's DLL. The Linux library keeps its name, because the launcher and bxt-rs look for it.
+if (WIN32)
+	set_target_properties(BunnymodXT PROPERTIES
+		OUTPUT_NAME "BunnymodXT-Plugin")
+endif ()
+# [Plugins] Added end.
+
 # Interaction between Cotire and C++17 enforcement breaks Clang,
 # and due to something severely outdated in Cotire GCC refuses to use its precompiled headers too.
 if (MSVC)

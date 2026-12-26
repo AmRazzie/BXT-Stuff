@@ -1,5 +1,5 @@
 {
 	"version": "1.0",
-	"author": "Tankfird (original), ported to a plugin for BXT-Stuff",
+	"author": "Tankfird (original), ported to a plugin for BunnymodXT-Plugin",
 	"description": "Entity list, rotating entities, physents, rotation push trace and ground entity, from Tankfird's Bunnymod XT."
 }
