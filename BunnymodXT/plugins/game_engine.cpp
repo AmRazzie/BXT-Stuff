@@ -438,7 +438,9 @@ namespace Plugins
 		const float to[] = { end.x, end.y, end.z };
 
 		TraceResult tr{};
-		if (options.entity != -1)
+		if (options.only != -1)
+			functions->pfnTraceModel(from, to, options.hull, Edict(options.only), &tr);
+		else if (options.entity != -1)
 			functions->pfnTraceMonsterHull(Edict(options.entity), from, to, options.ignore_monsters, ignore, &tr);
 		else if (options.hull != 0)
 			functions->pfnTraceHull(from, to, options.ignore_monsters, options.hull, ignore, &tr);

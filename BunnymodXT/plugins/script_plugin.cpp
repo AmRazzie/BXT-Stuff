@@ -20,6 +20,7 @@ namespace Plugins
 		constexpr std::chrono::milliseconds CALL_TIME_LIMIT(250);
 		constexpr size_t MAX_MEMORY_READ = 4 * 1024 * 1024;
 		constexpr size_t MAX_TEXT_WRITE = 1024 * 1024;
+		constexpr size_t MAX_SHARED = 64 * 1024;
 
 		constexpr int TAG_CVAR = 1;
 		constexpr int TAG_ENTITY = 2;
@@ -316,6 +317,33 @@ namespace Plugins
 			return 0;
 		}
 
+		// bxt.share(text) and bxt.shared(plugin), for plugins that work together.
+		static int Share(lua_State* L)
+		{
+			auto& self = Self(L);
+			if (lua_isnoneornil(L, 1)) {
+				self.shared.reset();
+				return 0;
+			}
+			const auto text = CheckString(L, 1);
+			if (text.size() > MAX_SHARED)
+				luaL_argerror(L, 1, "the text is too long");
+			if (self.shared)
+				*self.shared = text;
+			else
+				self.shared = std::make_unique<std::string>(text);
+			return 0;
+		}
+
+		static int Shared(lua_State* L)
+		{
+			const auto text = Self(L).manager.Shared(CheckString(L, 1));
+			if (!text)
+				return 0;
+			lua_pushlstring(L, text->data(), text->size());
+			return 1;
+		}
+
 		static int Date(lua_State* L)
 		{
 			const auto now = std::time(nullptr);
@@ -337,6 +365,14 @@ namespace Plugins
 		static int Time(lua_State* L)
 		{
 			lua_pushnumber(L, Engine(L).Time());
+			return 1;
+		}
+
+		// Unlike the game time, this also changes during a frame. It's for measuring how long something takes.
+		static int Clock(lua_State* L)
+		{
+			const auto now = std::chrono::steady_clock::now().time_since_epoch();
+			lua_pushnumber(L, std::chrono::duration<double>(now).count());
 			return 1;
 		}
 
@@ -602,7 +638,9 @@ namespace Plugins
 
 				options.ignore_monsters = BoolOption(L, 3, "ignore_monsters");
 
-				const std::pair<const char*, int*> entities[] = { { "entity", &options.entity }, { "ignore", &options.ignore } };
+				const std::pair<const char*, int*> entities[] = {
+					{ "entity", &options.entity }, { "ignore", &options.ignore }, { "only", &options.only },
+				};
 				for (const auto& option : entities) {
 					lua_getfield(L, 3, option.first);
 					if (!lua_isnil(L, -1))
@@ -1094,9 +1132,12 @@ namespace Plugins
 				{ "cvar", AddCVar },
 				{ "getcvar", GetCVar },
 				{ "append_text", AppendText },
+				{ "share", Share },
+				{ "shared", Shared },
 				{ "date", Date },
 				{ "build", Build },
 				{ "time", Time },
+				{ "clock", Clock },
 				{ "map", Map },
 				{ "timer", Timer },
 				{ "player", Player },
